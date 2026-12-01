@@ -1,0 +1,5 @@
+node_modules/
+dist/
+.DS_Store
+# Real customer files stay off the public repo
+private/

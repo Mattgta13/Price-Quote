@@ -1,0 +1,186 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import JSZip from 'jszip';
+import { readWorkbook, type Sheet } from '../src/engine/xlsxRead';
+import { findCqrSheet, parseCqr, splitAddress } from '../src/engine/cqr';
+import { buildQuote, defaultChoice, type OptionChoice } from '../src/engine/quote';
+import { fillTemplate } from '../src/engine/fill';
+import { splitAddr } from '../src/engine/cells';
+
+const cqrFile = readFileSync('test/fixtures/cqr-sample.xlsx');
+const templateFile = readFileSync('src/assets/quote-template.xlsx');
+
+async function loadCqr() {
+  return parseCqr(findCqrSheet(await readWorkbook(cqrFile)));
+}
+
+function choose(cqr: Awaited<ReturnType<typeof loadCqr>>, picks: (Partial<OptionChoice> & { index: number })[]) {
+  return cqr.options.map((o) => {
+    const pick = picks.find((p) => p.index === o.index);
+    return { ...defaultChoice(o, cqr.palletized), ...(pick ?? {}), include: !!pick };
+  });
+}
+
+const val = (sheet: Sheet, ref: string) => {
+  const { row, col } = splitAddr(ref);
+  return sheet.get(row, col)?.value;
+};
+
+describe('CQR reader', () => {
+  it('reads the header, customer and order details', async () => {
+    const cqr = await loadCqr();
+    expect(cqr.cqrNumber).toBe('A350');
+    expect(cqr.quoteDate).toBe('2026-12-01');
+    expect(cqr.customer).toMatchObject({
+      contact: 'Pat Sample',
+      company: 'Sample Packaging Co',
+      street: '100 Main St.',
+      cityStZip: 'Springfield, IL 62701',
+      phone: '555-010-0001',
+      email: 'pat@example.com',
+    });
+    expect(cqr.orderType).toBe('Spot');
+    expect(cqr.overages).toBe('+/- 10%');
+    expect(cqr.shipUnit).toBe('Pallet');
+    expect(cqr.leadTime).toBe('6-8 Weeks');
+    expect(cqr.releases).toEqual([
+      { qty: 400, terms: 'Spot' },
+      { qty: 800, terms: 'Spot' },
+      { qty: 1600, terms: 'Spot' },
+    ]);
+  });
+
+  it('finds the four filled option columns and their prices', async () => {
+    const cqr = await loadCqr();
+    expect(cqr.options.map((o) => o.inventoryNo)).toEqual(['A350-01', '115-SS-A35002', 'A350-03', 'A350-04']);
+    const o4 = cqr.options[3];
+    expect(o4.itemName).toBe('Storque™ Pack');
+    expect(o4.amortized).toEqual([8.2, 4.2, 2.25]);
+    expect(o4.notAmortized).toEqual([3.85, 2.05, 1.15]);
+    expect(o4.setup).toBe(1200);
+  });
+
+  it('uses the distributor when one is listed', async () => {
+    const cqr = await loadCqr();
+    expect(cqr.customerSource).toBe('Distributor');
+    expect(cqr.customer.company).toBe('Sample Packaging Co');
+  });
+
+  it('falls back to the user details when no distributor is listed', async () => {
+    const sheet = findCqrSheet(await readWorkbook(cqrFile));
+    // Clear the distributor values and fill the user side instead
+    const distCells = ['BO5', 'BZ7', 'BV10', 'BS11', 'CX11', 'BQ12'];
+    const userCells: [string, string][] = [
+      ['I5', 'End User Inc'],
+      ['S7', '9 Oak Rd.          Dayton, OH 45402'],
+      ['P10', 'Lee User'],
+      ['L11', '555-020-0001'],
+      ['AN11', '555-020-0002'],
+      ['J12', 'lee@enduser.example'],
+    ];
+    const drop = new Set(distCells.map((a) => { const { row, col } = splitAddr(a); return `${row}:${col}`; }));
+    const cells = sheet.cells.filter((c) => !drop.has(`${c.row}:${c.col}`));
+    for (const [a, value] of userCells) cells.push({ ...splitAddr(a), value });
+    cells.sort((x, y) => x.row - y.row || x.col - y.col);
+    const byKey = new Map(cells.map((c) => [`${c.row}:${c.col}`, c]));
+    const cqr = parseCqr({ name: sheet.name, cells, get: (r, c) => byKey.get(`${r}:${c}`) });
+
+    expect(cqr.customerSource).toBe('User');
+    expect(cqr.customer).toMatchObject({
+      contact: 'Lee User',
+      company: 'End User Inc',
+      street: '9 Oak Rd.',
+      cityStZip: 'Dayton, OH 45402',
+      phone: '555-020-0001',
+      officePhone: '555-020-0002',
+      email: 'lee@enduser.example',
+    });
+  });
+
+  it('splits addresses', () => {
+    expect(splitAddress('2141 N. Williams Ave.        Portland, OR 97227')).toEqual(['2141 N. Williams Ave.', 'Portland, OR 97227']);
+    expect(splitAddress('12 Elm St, Chicago, IL 60601')).toEqual(['12 Elm St', 'Chicago, IL 60601']);
+  });
+});
+
+describe('quote builder', () => {
+  it('lays out option 4 like the Portland example', async () => {
+    const cqr = await loadCqr();
+    const q = buildQuote(cqr, choose(cqr, [{ index: 4 }]), 'Sample Pkg');
+    expect(q.expiration).toBe('2027-01-15');
+    const rows = q.lines.map((l) => [l.part, l.unit, l.desc, l.qty, l.price, l.terms]);
+    expect(rows).toEqual([
+      ['A350-04', 'Each', 'Storque™ Pack Insert', null, null, ''],
+      ['', '', '275# B Kraft w/ 3 MIL Argotec film attached', null, null, ''],
+      ['', '', 'Assembled OD: 7.875" x 7.875" x 2.625"', null, null, ''],
+      ['', '', '400/Pallet - Dims: 48" x 40" x 52"', 400, 3.85, 'Spot'],
+      ['', '', '', 800, 2.05, 'Spot'],
+      ['', '', '', 1600, 1.15, 'Spot'],
+      ['', '', '', null, null, ''],
+      ['Tooling', 'Each', 'One time setup charge for A350-04', 1, 1200, ''],
+    ]);
+    expect(q.comments).toContain('All tooling (cutting die, print plate, etc.)');
+  });
+
+  it('uses amortized prices with no tooling line when asked', async () => {
+    const cqr = await loadCqr();
+    const q = buildQuote(cqr, choose(cqr, [{ index: 4, pricing: 'amortized' }]));
+    expect(q.lines.map((l) => l.price).filter((p) => p !== null)).toEqual([8.2, 4.2, 2.25]);
+    expect(q.lines.some((l) => l.part === 'Tooling')).toBe(false);
+  });
+
+  it('stacks several options with a blank row between them', async () => {
+    const cqr = await loadCqr();
+    const q = buildQuote(cqr, choose(cqr, [{ index: 2 }, { index: 4 }]));
+    expect(q.lines[0].part).toBe('115-SS-A35002');
+    expect(q.lines.filter((l) => l.part === 'A350-04')).toHaveLength(1);
+    expect(q.lines.filter((l) => l.part === 'Tooling')).toHaveLength(2);
+  });
+});
+
+describe('template filler', () => {
+  it('writes the quote into the template and keeps the logo', async () => {
+    const cqr = await loadCqr();
+    const q = buildQuote(cqr, choose(cqr, [{ index: 4 }]), 'Sample Pkg');
+    const out = await fillTemplate(templateFile, q);
+
+    const zip = await JSZip.loadAsync(out);
+    expect(zip.file('xl/media/image1.jpeg')).toBeTruthy();
+    expect(zip.file('xl/calcChain.xml')).toBeNull();
+    expect(await zip.file('xl/workbook.xml')!.async('string')).toContain('fullCalcOnLoad="1"');
+
+    const sheet = (await readWorkbook(out)).find((s) => s.name === 'Quote')!;
+    const { row, col } = splitAddr('K2');
+    expect(sheet.get(row, col)?.date).toBe('2026-12-01');
+    expect(sheet.get(3, 11)?.date).toBe('2027-01-15');
+    expect(val(sheet, 'K4')).toBe('A350');
+    expect(val(sheet, 'K5')).toBe('Sample Pkg');
+    expect(val(sheet, 'A9')).toBe('Pat Sample');
+    expect(val(sheet, 'A14')).toBe('pat@example.com');
+    expect(val(sheet, 'F9')).toBe('Spot');
+    expect(val(sheet, 'F12')).toBe('+/- 10%');
+    expect(val(sheet, 'F13')).toBe('6-8 Weeks');
+    expect(val(sheet, 'K9')).toBe('Pallet');
+    expect(val(sheet, 'K11')).toBe('As noted');
+    expect(val(sheet, 'J16')).toBe('TERMS');
+    expect(val(sheet, 'A17')).toBe('A350-04');
+    expect(val(sheet, 'C20')).toBe('400/Pallet - Dims: 48" x 40" x 52"');
+    expect(val(sheet, 'H20')).toBe(400);
+    expect(val(sheet, 'I20')).toBe(3.85);
+    expect(val(sheet, 'K20')).toBe(1540);
+    expect(val(sheet, 'K22')).toBe(1840);
+    expect(val(sheet, 'A24')).toBe('Tooling');
+    expect(val(sheet, 'K24')).toBe(1200);
+    // Template's sample tooling row and stray "[42]" are cleared
+    expect(val(sheet, 'A31')).toBeUndefined();
+    expect(val(sheet, 'I31')).toBeUndefined();
+    expect(val(sheet, 'H35')).toBeUndefined();
+    expect(String(val(sheet, 'A37'))).toContain('All tooling');
+  });
+
+  it('refuses quotes longer than the template', async () => {
+    const cqr = await loadCqr();
+    const q = buildQuote(cqr, choose(cqr, [{ index: 1 }, { index: 2 }, { index: 3 }, { index: 4 }]));
+    await expect(fillTemplate(templateFile, q)).rejects.toThrow(/only has 18/);
+  });
+});
