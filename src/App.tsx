@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type CSSProperties } from 'react';
 import templateUrl from './assets/quote-template.xlsx?url';
 import sampleUrl from '../test/fixtures/cqr-sample.xlsx?url';
+import { ColumnResizer, useFormWidth } from './components/ColumnResizer';
 import { DropZone } from './components/DropZone';
 import { OptionCards } from './components/OptionCards';
 import { DetailsForm } from './components/DetailsForm';
@@ -48,6 +49,7 @@ export function App() {
   const [busy, setBusy] = useState(false);
   /** Only matters on narrow screens, where edit and preview take turns. */
   const [view, setView] = useState<'edit' | 'preview'>('edit');
+  const [formWidth, setFormWidth, resetFormWidth] = useFormWidth();
 
   const load = useCallback(async (name: string, data: ArrayBuffer) => {
     setError(null);
@@ -148,7 +150,7 @@ export function App() {
         </div>
       </header>
 
-      <main className="panes" data-view={view}>
+      <main className="panes" data-view={view} style={{ '--form-w': `${formWidth}px` } as CSSProperties}>
         <section className="left">
           <div className="step">
             <h2>
@@ -188,6 +190,8 @@ export function App() {
             </div>
           )}
         </section>
+
+        <ColumnResizer width={formWidth} onWidth={setFormWidth} onReset={resetFormWidth} />
 
         <section className="right">
           <div className="toolbar">

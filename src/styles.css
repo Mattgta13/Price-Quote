@@ -69,15 +69,15 @@ select {
 .panes {
   flex: 1;
   display: grid;
-  grid-template-columns: minmax(330px, 480px) 1fr;
+  grid-template-columns: var(--form-w, 460px) 9px minmax(0, 1fr);
   min-height: 0;
 }
 
 .left {
   overflow-y: auto;
   background: var(--panel);
-  border-right: 1px solid var(--line);
   padding: 16px 20px 40px;
+  min-width: 0;
 }
 
 .right {
@@ -466,6 +466,8 @@ textarea:focus {
   position: relative;
   padding: 16px;
   overflow: hidden;
+  /* Don't let the pane squash the page: keep its full height so the pane scrolls */
+  flex-shrink: 0;
 }
 .preview-scale {
   transform-origin: top left;
@@ -634,7 +636,7 @@ textarea:focus {
   background: #fff;
   color: var(--blue);
 }
-@media (max-width: 820px) {
+@media (max-width: 560px) {
   .view-switch {
     display: flex;
   }
@@ -644,8 +646,8 @@ textarea:focus {
   .panes {
     grid-template-columns: 1fr;
   }
-  .left {
-    border-right: none;
+  .col-resizer {
+    display: none;
   }
   .panes[data-view='edit'] .right,
   .panes[data-view='preview'] .left {
@@ -672,6 +674,7 @@ textarea:focus {
   }
   .topbar,
   .left,
+  .col-resizer,
   .toolbar {
     display: none !important;
   }
@@ -699,4 +702,45 @@ textarea:focus {
 }
 .hint.hidden-note {
   margin: 0;
+}
+
+/* ---- Drag handle between the form and the quote ---- */
+.col-resizer {
+  cursor: col-resize;
+  display: flex;
+  justify-content: center;
+  touch-action: none;
+  user-select: none;
+  background: var(--panel);
+  border-left: 1px solid var(--line);
+}
+.col-resizer .grip {
+  position: relative;
+  width: 3px;
+  height: 100%;
+  background: transparent;
+  transition: background 0.15s;
+}
+.col-resizer .grip::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: -2px;
+  width: 7px;
+  height: 40px;
+  margin-top: -20px;
+  border-radius: 4px;
+  background: #9aa6b6;
+}
+.col-resizer:hover .grip,
+.col-resizer.active .grip,
+.col-resizer:focus-visible .grip {
+  background: var(--blue);
+}
+.col-resizer:focus-visible {
+  outline: none;
+}
+.panes:has(.col-resizer.active) {
+  cursor: col-resize;
+  user-select: none;
 }
