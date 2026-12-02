@@ -5,6 +5,7 @@ import logoUrl from '../assets/ade-logo.jpeg';
 import { isoToUs } from '../engine/cells';
 import { LINE_ROWS, lineTotal, usedLines, type QuoteDoc } from '../engine/quote';
 import { money, qty } from '../format';
+import { salesPhone } from '../engine/sales';
 
 const PAGE_W = 816; // 8.5in at 96dpi
 
@@ -393,16 +394,16 @@ export function QuotePreview({ doc, widths, onWidths, head, onHead, highlights =
               <div className="qp-thanks">
                 <div className="big">Thank you for the opportunity to quote!</div>
                 <div className="small">
-                  Questions? Contact Matt LeRoy
+                  Questions? Contact {doc.sales.name || 'ADE, Inc.'}
                   <br />
-                  773-646-3400 Ext. 245
+                  {salesPhone(doc.sales)}
                 </div>
               </div>
             </div>
 
             <div className="qp-foot">
-              ADE, Inc. · 1430 E. 130th Street · Chicago, IL 60633-2399 · Tel 1-773-646-3400 · mleroy@ade-usa.com ·
-              www.ade-usa.com
+              ADE, Inc. · 1430 E. 130th Street · Chicago, IL 60633-2399 · Tel 1-773-646-3400 ·{' '}
+              {doc.sales.email && `${doc.sales.email} · `}www.ade-usa.com
             </div>
           </div>
         </div>

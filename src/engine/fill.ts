@@ -4,6 +4,7 @@
 import JSZip from 'jszip';
 import { addDays, attr, encodeXml, isoToSerial, splitAddr } from './cells';
 import { EXPIRATION_DAYS, LINE_ROWS, lineTotal, usedLines, type QuoteDoc } from './quote';
+import { salesPhone } from './sales';
 
 const FIRST_LINE_ROW = 17;
 const FMT_DATE = 14; // m/d/yyyy
@@ -185,6 +186,16 @@ export async function fillTemplate(template: ArrayBuffer | Uint8Array, q: QuoteD
 
   // ---- Comments ----
   sheet.set('A37', text(q.comments));
+
+  // ---- Sales contact (the template has Matt LeRoy's details baked in) ----
+  const who = q.sales.name || 'ADE, Inc.';
+  sheet.set('A49', text(`Should you have any questions concerning this quote, please contact ${who} ${salesPhone(q.sales)}`));
+  sheet.set(
+    'A52',
+    text(
+      `Tel: 1-773-646-3400    Fax: 1-773-646-3919  ${q.sales.email ? `Email: ${q.sales.email}  ` : ''}Website: www.ade-usa.com`,
+    ),
+  );
 
   zip.file(sheetPath, sheet.xml);
   zip.file('xl/styles.xml', styles.xml);

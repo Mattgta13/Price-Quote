@@ -56,6 +56,8 @@ export interface CqrData {
   leadTime: string;
   releases: ReleaseRow[];
   options: CqrOption[];
+  /** "Submitted by:" on the CQR, e.g. "Matt LeRoy (MDL)" */
+  submittedBy: string;
   warnings: string[];
 }
 
@@ -266,7 +268,7 @@ export function parseCqr(sheet: Sheet): CqrData {
       index: i + 1,
       col,
       itemName: at(itemRow, col),
-      film: at(filmRow, col),
+      film: polyFilm(at(filmRow, col)),
       dimensions: at(dimsRow, col),
       caseId: at(caseRow, col),
       board: at(boardRow, col),
@@ -294,6 +296,7 @@ export function parseCqr(sheet: Sheet): CqrData {
   if (!options.length) warnings.push('No filled-in product options were found.');
 
   return {
+    submittedBy: textRight(findLabel('SUBMITTED BY:')),
     cqrNumber,
     quoteDate,
     customer,
@@ -309,6 +312,19 @@ export function parseCqr(sheet: Sheet): CqrData {
     options,
     warnings,
   };
+}
+
+/**
+ * Quotes never name the film brand or type: "3 MIL Argotec" → "3 MIL Poly", "Innerleaf" → "Poly".
+ * The thickness is kept; "None" / "N/A" means there's no film.
+ */
+export function polyFilm(raw: string): string {
+  const s = raw.replace(/\s+/g, ' ').trim();
+  if (!s || /^(none|no|n\/?a|-+|—)$/i.test(s)) return '';
+  const m = /(\d+(?:\.\d+)?|\.\d+)\s*-?\s*(mils?|mm|microns?|µm|ga|gauge)\b/i.exec(s);
+  if (!m) return 'Poly';
+  const unit = /^mil/i.test(m[2]) ? 'MIL' : /^(ga|gauge)$/i.test(m[2]) ? 'GA' : m[2].toLowerCase();
+  return `${m[1]} ${unit} Poly`;
 }
 
 export function hasPrices(o: CqrOption, kind?: 'amortized' | 'notAmortized'): boolean {

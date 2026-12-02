@@ -1,6 +1,7 @@
 // Turns CQR data plus the user's option choices into a quote document.
 import { addDays, todayIso } from './cells';
 import { hasPrices, type CqrData, type CqrOption } from './cqr';
+import { salesPersonFor, type SalesPerson } from './sales';
 
 /** Line-item rows available on the quote template (rows 17-34). */
 export const LINE_ROWS = 18;
@@ -61,6 +62,8 @@ export interface QuoteDoc {
   };
   lines: QuoteLine[];
   comments: string;
+  /** Who the customer contacts about the quote */
+  sales: SalesPerson;
 }
 
 export type Shipping = QuoteDoc['shipping'];
@@ -249,6 +252,7 @@ export function buildQuote(cqr: CqrData, choices: OptionChoice[], customerId = '
     shipping: shippingFor(cqr, cqr.options.find((o) => choices.some((c) => c.include && c.index === o.index))),
     lines: buildLines(cqr, choices),
     comments: defaultComments(cqr),
+    sales: salesPersonFor(cqr.submittedBy),
   };
 }
 

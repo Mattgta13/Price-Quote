@@ -2,10 +2,11 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import JSZip from 'jszip';
 import { readWorkbook, type Sheet } from '../src/engine/xlsxRead';
-import { findCqrSheet, parseCqr, splitAddress } from '../src/engine/cqr';
+import { findCqrSheet, parseCqr, polyFilm, splitAddress } from '../src/engine/cqr';
 import { buildQuote, buildSheets, defaultChoice, shippingFor, type OptionChoice } from '../src/engine/quote';
 import { fillTemplate } from '../src/engine/fill';
 import { splitAddr } from '../src/engine/cells';
+import { salesPersonFor } from '../src/engine/sales';
 
 const cqrFile = readFileSync('test/fixtures/cqr-sample.xlsx');
 const templateFile = readFileSync('src/assets/quote-template.xlsx');
@@ -146,6 +147,44 @@ describe('CQR reader', () => {
   });
 });
 
+describe('film', () => {
+  it('reads every option film as Poly', async () => {
+    const cqr = await loadCqr();
+    expect(cqr.options.every((o) => !o.film || / ?Poly$/.test(o.film))).toBe(true);
+    expect(cqr.options[3].film).toBe('3 MIL Poly');
+  });
+  it.each([
+    ['3 MIL Argotec', '3 MIL Poly'],
+    ['4 MIL Innerleaf', '4 MIL Poly'],
+    ['2mil clear polyurethane', '2 MIL Poly'],
+    ['1.5 Mil LDPE', '1.5 MIL Poly'],
+    ['3-mil Argotec', '3 MIL Poly'],
+    ['75 gauge PET', '75 GA Poly'],
+    ['Argotec', 'Poly'],
+    ['None', ''],
+    ['N/A', ''],
+    ['', ''],
+  ])('%j → %j', (raw, out) => expect(polyFilm(raw)).toBe(out));
+});
+
+describe('sales person', () => {
+  it('reads Submitted by from the CQR', async () => {
+    const cqr = await loadCqr();
+    expect(cqr.submittedBy).toBe('Matt LeRoy (MDL)');
+    expect(buildQuote(cqr, choose(cqr, [{ index: 4 }])).sales).toEqual({ name: 'Matt LeRoy', ext: '245', email: 'mleroy@ade-usa.com' });
+  });
+  it.each([
+    ['Matt LeRoy (MDL)', 'Matt LeRoy', '245', 'mleroy@ade-usa.com'],
+    ['Mike Jones (MJ)', 'Mike Jones', '230', 'mjones@ade-usa.com'],
+    ['Michael Jones', 'Michael Jones', '230', 'mjones@ade-usa.com'],
+    ['Mike', 'Mike', '230', ''],
+    ['Pat Other', 'Pat Other', '', 'pother@ade-usa.com'],
+    ['', 'Matt LeRoy', '245', 'mleroy@ade-usa.com'],
+  ])('%j → %s ext %s', (by, name, ext, email) => {
+    expect(salesPersonFor(by)).toEqual({ name, ext, email });
+  });
+});
+
 describe('quote builder', () => {
   it('lays out option 4 like the Portland example', async () => {
     const cqr = await loadCqr();
@@ -154,7 +193,7 @@ describe('quote builder', () => {
     const rows = q.lines.map((l) => [l.part, l.unit, l.desc, l.qty, l.price, l.terms]);
     expect(rows).toEqual([
       ['A350-04', 'Each', 'Storque™ Pack Insert', null, null, ''],
-      ['', '', '275# B Kraft w/ 3 MIL Argotec film attached', null, null, ''],
+      ['', '', '275# B Kraft w/ 3 MIL Poly film attached', null, null, ''],
       ['', '', 'Assembled OD: 7.875" x 7.875" x 2.625"', null, null, ''],
       ['', '', '400/Pallet - Dims: 48" x 40" x 52"', 400, 3.85, 'Spot'],
       ['', '', '', 800, 2.05, 'Spot'],
@@ -247,6 +286,15 @@ describe('template filler', () => {
     expect(val(sheet, 'I31')).toBeUndefined();
     expect(val(sheet, 'H35')).toBeUndefined();
     expect(String(val(sheet, 'A37'))).toContain('All tooling');
+  });
+
+  it('puts the sales person in the contact line and footer email', async () => {
+    const cqr = await loadCqr();
+    const q = buildQuote(cqr, choose(cqr, [{ index: 4 }]));
+    q.sales = { name: 'Mike Jones', ext: '230', email: 'mjones@ade-usa.com' };
+    const sheet = (await readWorkbook(await fillTemplate(templateFile, q))).find((s) => s.name === 'Quote')!;
+    expect(val(sheet, 'A49')).toBe('Should you have any questions concerning this quote, please contact Mike Jones 773-646-3400 Ext. 230');
+    expect(val(sheet, 'A52')).toBe('Tel: 1-773-646-3400    Fax: 1-773-646-3919  Email: mjones@ade-usa.com  Website: www.ade-usa.com');
   });
 
   it('refuses quotes longer than the template', async () => {

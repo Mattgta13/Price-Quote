@@ -79,6 +79,27 @@ export function DetailsForm({ doc, onChange, customerSource, children }: Props) 
       </div>
       </section>
 
+      <section className="box">
+      <h3>
+        Sales person <span className="count">contact shown on every sheet</span>
+      </h3>
+      <div className="grid">
+        <Field label="Name">
+          <input value={doc.sales.name} onChange={(e) => onChange({ ...doc, sales: { ...doc.sales, name: e.target.value } })} />
+        </Field>
+        <Field label="Extension">
+          <input value={doc.sales.ext} onChange={(e) => onChange({ ...doc, sales: { ...doc.sales, ext: e.target.value } })} />
+        </Field>
+        <Field label="Email" wide>
+          <input
+            type="email"
+            value={doc.sales.email}
+            onChange={(e) => onChange({ ...doc, sales: { ...doc.sales, email: e.target.value } })}
+          />
+        </Field>
+      </div>
+      </section>
+
       {children}
 
       <section className="box">

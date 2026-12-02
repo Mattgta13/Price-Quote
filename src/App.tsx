@@ -11,6 +11,7 @@ import { Highlighter, HIGHLIGHT_DEFAULT } from './components/Highlighter';
 import { readWorkbook } from './engine/xlsxRead';
 import { findCqrSheet, hasPrices, parseCqr, type CqrData } from './engine/cqr';
 import { fillTemplate } from './engine/fill';
+import { DEFAULT_SALES } from './engine/sales';
 import { todayIso, addDays } from './engine/cells';
 import {
   DEFAULT_PALLET_WEIGHT,
@@ -44,6 +45,7 @@ function blankDoc(): QuoteDoc {
     shipping: { unit: '', qtyCase: '', qtyPallet: '', palletWeight: DEFAULT_PALLET_WEIGHT, freight: 'Not Included', currency: 'USD' },
     lines: [],
     comments: TOOLING_COMMENT,
+    sales: { ...DEFAULT_SALES },
   };
 }
 
