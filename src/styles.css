@@ -330,6 +330,17 @@ textarea:focus {
   gap: 8px 10px;
 }
 
+.sheet-box .sheet-title {
+  color: var(--blue);
+}
+.subhead {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  margin: 12px 0 6px;
+}
 .lines-head {
   display: flex;
   align-items: baseline;

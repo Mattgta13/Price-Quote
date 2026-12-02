@@ -4,7 +4,7 @@ import type { QuoteDoc } from '../engine/quote';
 interface Props {
   doc: QuoteDoc;
   onChange: (doc: QuoteDoc) => void;
-  /** The per-sheet line item editors, shown between Shipping details and Comments */
+  /** The per-sheet editors (shipping details + line items), shown before Comments */
   children?: ReactNode;
   /** "Distributor" or "User": which side of the CQR filled the customer box */
   customerSource?: string;
@@ -20,7 +20,7 @@ function Field({ label, children, wide }: { label: string; children: ReactNode; 
 }
 
 export function DetailsForm({ doc, onChange, customerSource, children }: Props) {
-  const text = <S extends 'customer' | 'terms' | 'shipping'>(section: S, key: keyof QuoteDoc[S], label: string) => (
+  const text = <S extends 'customer' | 'terms'>(section: S, key: keyof QuoteDoc[S], label: string) => (
     <Field label={label}>
       <input
         value={doc[section][key] as string}
@@ -76,18 +76,6 @@ export function DetailsForm({ doc, onChange, customerSource, children }: Props) 
         {text('terms', 'overages', 'Overages/underages')}
         {text('terms', 'leadTime', 'Initial lead time')}
         {text('terms', 'payment', 'Payment terms')}
-      </div>
-      </section>
-
-      <section className="box">
-      <h3>Shipping details</h3>
-      <div className="grid">
-        {text('shipping', 'unit', 'Shipping unit')}
-        {text('shipping', 'qtyCase', 'Quantity/case')}
-        {text('shipping', 'qtyPallet', 'Quantity/pallet')}
-        {text('shipping', 'palletWeight', 'Pallet weight')}
-        {text('shipping', 'freight', 'Freight charge')}
-        {text('shipping', 'currency', 'Currency')}
       </div>
       </section>
 

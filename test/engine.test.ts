@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import JSZip from 'jszip';
 import { readWorkbook, type Sheet } from '../src/engine/xlsxRead';
 import { findCqrSheet, parseCqr, splitAddress } from '../src/engine/cqr';
-import { buildQuote, buildSheets, defaultChoice, palletWeight, type OptionChoice } from '../src/engine/quote';
+import { buildQuote, buildSheets, defaultChoice, shippingFor, type OptionChoice } from '../src/engine/quote';
 import { fillTemplate } from '../src/engine/fill';
 import { splitAddr } from '../src/engine/cells';
 
@@ -150,16 +150,19 @@ describe('quote sheets', () => {
   });
 });
 
-describe('pallet weight', () => {
-  it('takes the weight line from the first chosen option that has one', async () => {
+describe('per-sheet shipping', () => {
+  it('fills each sheet from its own option, with 600 lbs when no weight is listed', async () => {
     const cqr = await loadCqr();
-    const opts = cqr.options.map((o, i) =>
-      i === 1 ? { ...o, extra: [{ label: 'PALLET WEIGHT', value: '850 lbs' }] } : { ...o, extra: [] },
-    );
-    const withWeight = { ...cqr, options: opts };
-    const pick = (idx: number[]) => choose(withWeight, idx.map((index) => ({ index })));
-    expect(palletWeight(withWeight, pick([opts[0].index]))).toBe('');
-    expect(palletWeight(withWeight, pick([opts[0].index, opts[1].index]))).toBe('850 lbs');
+    const sheets = buildSheets(cqr, choose(cqr, [{ index: 1 }, { index: 4 }]));
+    expect(sheets[0].shipping).toMatchObject({ unit: 'Pallet', qtyPallet: '650', palletWeight: '600 lbs', freight: 'Not Included', currency: 'USD' });
+    expect(sheets[1].shipping).toMatchObject({ qtyPallet: '400', palletWeight: '600 lbs' });
+  });
+
+  it('uses the weight from the CQR when there is one', async () => {
+    const cqr = await loadCqr();
+    const opt = { ...cqr.options[3], extra: [{ label: 'PALLET WEIGHT', value: '850' }] };
+    expect(shippingFor(cqr, opt).palletWeight).toBe('850 lbs');
+    expect(shippingFor(cqr, { ...opt, extra: [{ label: 'WEIGHT', value: '720 lbs' }] }).palletWeight).toBe('720 lbs');
   });
 });
 
@@ -186,7 +189,7 @@ describe('template filler', () => {
     expect(val(sheet, 'F12')).toBe('+/- 10%');
     expect(val(sheet, 'F13')).toBe('6-8 Weeks');
     expect(val(sheet, 'K9')).toBe('Pallet');
-    expect(val(sheet, 'K11')).toBe('As noted');
+    expect(val(sheet, 'K11')).toBe('400');
     expect(val(sheet, 'J16')).toBe('TERMS');
     expect(val(sheet, 'A17')).toBe('A350-04');
     expect(val(sheet, 'C20')).toBe('400/Pallet - Dims: 48" x 40" x 52"');

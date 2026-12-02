@@ -12,6 +12,7 @@ import { findCqrSheet, hasPrices, parseCqr, type CqrData } from './engine/cqr';
 import { fillTemplate } from './engine/fill';
 import { todayIso, addDays } from './engine/cells';
 import {
+  DEFAULT_PALLET_WEIGHT,
   EXPIRATION_DAYS,
   LINE_ROWS,
   TOOLING_COMMENT,
@@ -19,12 +20,14 @@ import {
   buildQuote,
   buildSheets,
   defaultChoice,
+  shippingFor,
   quoteFileName,
   usedLines,
   type OptionChoice,
   type QuoteDoc,
   type QuoteLine,
   type QuoteSheet,
+  type Shipping,
 } from './engine/quote';
 import { saveCustomerId, savedCustomerId } from './format';
 
@@ -37,7 +40,7 @@ function blankDoc(): QuoteDoc {
     customerId: '',
     customer: { name: '', company: '', street: '', cityStZip: '', phone: '', email: '' },
     terms: { orderType: '', blanketLength: '', releaseQty: '', overages: '', leadTime: '', payment: 'TBD' },
-    shipping: { unit: '', qtyCase: '', qtyPallet: '', palletWeight: '', freight: 'Not Included', currency: 'USD' },
+    shipping: { unit: '', qtyCase: '', qtyPallet: '', palletWeight: DEFAULT_PALLET_WEIGHT, freight: 'Not Included', currency: 'USD' },
     lines: [],
     comments: TOOLING_COMMENT,
   };
@@ -125,13 +128,17 @@ export function App() {
     setSheets((prev) => {
       const rest = prev.filter((s) => s.option !== index);
       if (!choice.include) return rest;
-      const sheet: QuoteSheet = { option: index, lines: buildLines(cqr, [choice]), edited: false };
+      // A rebuilt sheet keeps its shipping details; a new one starts from the CQR
+      const shipping = existing?.shipping ?? shippingFor(cqr, cqr.options.find((o) => o.index === index));
+      const sheet: QuoteSheet = { option: index, lines: buildLines(cqr, [choice]), shipping, edited: false };
       return [...rest, sheet].sort((a, b) => a.option - b.option);
     });
   };
 
   const setSheetLines = (option: number, lines: QuoteLine[]) =>
     setSheets((prev) => prev.map((s) => (s.option === option ? { ...s, lines, edited: true } : s)));
+  const setSheetShipping = (option: number, shipping: Shipping) =>
+    setSheets((prev) => prev.map((s) => (s.option === option ? { ...s, shipping } : s)));
 
   const rebuildSheet = (option: number) => {
     const choice = choices.find((c) => c.index === option);
@@ -153,7 +160,7 @@ export function App() {
 
   const excelBytes = async (sheet: QuoteSheet) => {
     const template = await (await fetch(templateUrl)).arrayBuffer();
-    return fillTemplate(template, { ...doc, lines: sheet.lines });
+    return fillTemplate(template, { ...doc, lines: sheet.lines, shipping: sheet.shipping });
   };
 
   const run = async (job: () => Promise<void>) => {
@@ -252,6 +259,8 @@ export function App() {
                     lines={s.lines}
                     onChange={(lines) => setSheetLines(s.option, lines)}
                     onRebuild={() => rebuildSheet(s.option)}
+                    shipping={s.shipping}
+                    onShipping={(sh) => setSheetShipping(s.option, sh)}
                   />
                 ))}
               </DetailsForm>
@@ -295,7 +304,7 @@ export function App() {
                       Excel
                     </button>
                   </div>
-                  <QuotePreview doc={{ ...doc, lines: s.lines }} widths={colWidths} onWidths={setColWidths} head={headLayout} onHead={setHeadLayout} />
+                  <QuotePreview doc={{ ...doc, lines: s.lines, shipping: s.shipping }} widths={colWidths} onWidths={setColWidths} head={headLayout} onHead={setHeadLayout} />
                 </div>
               ))
             ) : (

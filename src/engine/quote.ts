@@ -63,11 +63,17 @@ export interface QuoteDoc {
   comments: string;
 }
 
-/** One printed quote sheet: the line items for a single CQR option. */
+export type Shipping = QuoteDoc['shipping'];
+
+/** Used when the CQR doesn't list a weight for the option. */
+export const DEFAULT_PALLET_WEIGHT = '600 lbs';
+
+/** One printed quote sheet: the line items and shipping details for a single CQR option. */
 export interface QuoteSheet {
   /** The CQR option (1-6) this sheet quotes */
   option: number;
   lines: QuoteLine[];
+  shipping: Shipping;
   /** True once the user has changed the lines by hand */
   edited: boolean;
 }
@@ -170,12 +176,42 @@ export function buildLines(cqr: CqrData, choices: OptionChoice[]): QuoteLine[] {
   return lines;
 }
 
+const withLbs = (v: string) => (/^\d[\d,.]*$/.test(v.trim()) ? `${v.trim()} lbs` : v.trim());
+
+/** Shipping details for one option, from what the CQR knows about it. */
+export function shippingFor(cqr: CqrData, opt?: CqrOption): Shipping {
+  const sh: Shipping = {
+    unit: cqr.shipUnit,
+    qtyCase: '',
+    qtyPallet: '',
+    palletWeight: DEFAULT_PALLET_WEIGHT,
+    freight: 'Not Included',
+    currency: 'USD',
+  };
+  if (!opt) return sh;
+  if (opt.pieces) {
+    if (/CASE/i.test(opt.piecesLabel)) sh.qtyCase = opt.pieces;
+    else if (/PALLET/i.test(opt.piecesLabel) || cqr.palletized) sh.qtyPallet = opt.pieces;
+    else sh.qtyCase = opt.pieces;
+  }
+  for (const e of opt.extra) {
+    if (/WEIGHT|\bWT\b/i.test(e.label)) sh.palletWeight = withLbs(e.value);
+    else if (/PALLET/i.test(e.label) && !sh.qtyPallet) sh.qtyPallet = e.value;
+  }
+  return sh;
+}
+
 /** One sheet per included option, in option order. */
 export function buildSheets(cqr: CqrData, choices: OptionChoice[]): QuoteSheet[] {
   return choices
     .filter((c) => c.include)
     .sort((a, b) => a.index - b.index)
-    .map((c) => ({ option: c.index, lines: buildLines(cqr, [c]), edited: false }));
+    .map((c) => ({
+      option: c.index,
+      lines: buildLines(cqr, [c]),
+      shipping: shippingFor(cqr, cqr.options.find((o) => o.index === c.index)),
+      edited: false,
+    }));
 }
 
 export function defaultComments(cqr: CqrData): string {
@@ -208,27 +244,10 @@ export function buildQuote(cqr: CqrData, choices: OptionChoice[], customerId = '
       leadTime: cqr.leadTime,
       payment: 'TBD',
     },
-    shipping: {
-      unit: cqr.shipUnit,
-      qtyCase: '',
-      qtyPallet: cqr.palletized ? 'As noted' : '',
-      palletWeight: palletWeight(cqr, choices),
-      freight: 'Not Included',
-      currency: 'USD',
-    },
+    shipping: shippingFor(cqr, cqr.options.find((o) => choices.some((c) => c.include && c.index === o.index))),
     lines: buildLines(cqr, choices),
     comments: defaultComments(cqr),
   };
-}
-
-/** Weight from the first chosen option whose CQR shows a weight line, else "". */
-export function palletWeight(cqr: CqrData, choices: OptionChoice[]): string {
-  for (const c of choices.filter((ch) => ch.include)) {
-    const opt = cqr.options.find((o) => o.index === c.index);
-    const w = opt?.extra.find((e) => /WEIGHT|\bWT\b/i.test(e.label));
-    if (w?.value) return w.value;
-  }
-  return '';
 }
 
 /** Lines with trailing blank rows dropped. */

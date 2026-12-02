@@ -1,5 +1,5 @@
-// Line item rows for one quote sheet.
-import { LINE_ROWS, emptyLine, usedLines, type QuoteLine } from '../engine/quote';
+// One quote sheet's own details: its shipping box and its line item rows.
+import { LINE_ROWS, emptyLine, usedLines, type QuoteLine, type Shipping } from '../engine/quote';
 import { parseNum } from '../format';
 
 interface Props {
@@ -8,9 +8,20 @@ interface Props {
   lines: QuoteLine[];
   onChange: (lines: QuoteLine[]) => void;
   onRebuild: () => void;
+  shipping: Shipping;
+  onShipping: (shipping: Shipping) => void;
 }
 
-export function LinesEditor({ title, lines, onChange, onRebuild }: Props) {
+const SHIPPING_FIELDS: [keyof Shipping, string][] = [
+  ['unit', 'Shipping unit'],
+  ['qtyCase', 'Quantity/case'],
+  ['qtyPallet', 'Quantity/pallet'],
+  ['palletWeight', 'Pallet weight'],
+  ['freight', 'Freight charge'],
+  ['currency', 'Currency'],
+];
+
+export function LinesEditor({ title, lines, onChange, onRebuild, shipping, onShipping }: Props) {
   const setLine = (i: number, patch: Partial<QuoteLine>) => onChange(lines.map((l, j) => (j === i ? { ...l, ...patch } : l)));
   const insertLine = (i: number) => {
     const next = [...lines];
@@ -21,11 +32,21 @@ export function LinesEditor({ title, lines, onChange, onRebuild }: Props) {
   const used = usedLines(lines).length;
 
   return (
-      <section className="box">
+      <section className="box sheet-box">
+      <h3 className="sheet-title">{title}</h3>
+      <div className="subhead">Shipping details</div>
+      <div className="grid">
+        {SHIPPING_FIELDS.map(([key, label]) => (
+          <label key={key} className="field">
+            <span>{label}</span>
+            <input value={shipping[key]} onChange={(e) => onShipping({ ...shipping, [key]: e.target.value })} />
+          </label>
+        ))}
+      </div>
       <div className="lines-head">
-        <h3>
-          Line items · {title} <span className={used > LINE_ROWS ? 'over' : 'count'}>{used} of {LINE_ROWS} rows</span>
-        </h3>
+        <div className="subhead">
+          Line items <span className={used > LINE_ROWS ? 'over' : 'count'}>{used} of {LINE_ROWS} rows</span>
+        </div>
         <button type="button" className="link" onClick={onRebuild}>
           Rebuild from options
         </button>
