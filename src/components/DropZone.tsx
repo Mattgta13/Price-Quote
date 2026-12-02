@@ -17,12 +17,8 @@ export function DropZone({ fileName, onFile }: Props) {
         setOver(true);
       }}
       onDragLeave={() => setOver(false)}
-      onDrop={(e) => {
-        e.preventDefault();
-        setOver(false);
-        const f = e.dataTransfer.files[0];
-        if (f) onFile(f);
-      }}
+      // The window-wide drop handler reads the file (or explains why there isn't one)
+      onDrop={() => setOver(false)}
       onClick={() => input.current?.click()}
       role="button"
       tabIndex={0}

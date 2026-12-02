@@ -99,40 +99,65 @@ export function App() {
 
   const onFile = async (f: File) => load(f.name, await f.arrayBuffer());
 
-  // Paste a CQR anywhere on the page (not into a text box): a copied .xlsx file, or the cells
-  // copied from the CQR open in Excel.
+  /**
+   * A CQR handed over by a drop or a paste: a workbook file, or cells copied out of Excel.
+   * `inField` pastes into a text box are left alone. Returns true when it was handled.
+   */
+  const takeTransfer = (data: DataTransfer, how: 'drop' | 'paste', inField = false): boolean => {
+    // Some apps fill `files`, others only `items`
+    const files = [
+      ...data.files,
+      ...[...data.items].filter((i) => i.kind === 'file').map((i) => i.getAsFile()),
+    ].filter((f): f is File => !!f);
+    const sheetFile = files.find((f) => /\.(xlsx|xlsm)$/i.test(f.name) || /spreadsheetml|ms-excel/.test(f.type));
+    if (sheetFile) {
+      void onFile(sheetFile);
+      return true;
+    }
+    if (files.length) {
+      setError(`${files[0].name || 'That file'} isn't an Excel CQR (.xlsx).`);
+      return true;
+    }
+    if (inField) return false;
+    const text = data.getData('text/plain');
+    if (looksLikeCqrText(text)) {
+      void load(how === 'drop' ? 'Dropped from Excel' : 'Pasted from Excel', sheetFromPaste(text));
+      return true;
+    }
+    if (how === 'drop') {
+      // Outlook, Apple Mail and webmail often hand over a link or a "file to come" instead of the file
+      setError(
+        "Your email app didn't hand the file to the browser. Drag the attachment to your desktop first and drop it from there, or click the box above to choose it.",
+      );
+      return true;
+    }
+    if (text.includes('\t')) {
+      setError("That paste doesn't look like a CQR: copy the .xlsx file, or select all the CQR's cells in Excel and copy them.");
+      return true;
+    }
+    return false;
+  };
+
+  // Paste a CQR anywhere on the page (not into a text box)
   useEffect(() => {
     const paste = (e: ClipboardEvent) => {
-      const data = e.clipboardData;
-      if (!data) return;
-      const file = [...data.files].find((f) => /\.(xlsx|xlsm)$/i.test(f.name) || /spreadsheetml/.test(f.type));
-      if (file) {
-        e.preventDefault();
-        void onFile(file);
-        return;
-      }
-      const target = e.target as HTMLElement | null;
-      if (target?.closest('input, textarea, [contenteditable="true"]')) return;
-      const text = data.getData('text/plain');
-      if (looksLikeCqrText(text)) {
-        e.preventDefault();
-        void load('Pasted from Excel', sheetFromPaste(text));
-      } else if (data.files.length || text.includes('\t')) {
-        e.preventDefault();
-        setError("That paste doesn't look like a CQR: copy the .xlsx file, or select all the CQR's cells in Excel and copy them.");
-      }
+      if (!e.clipboardData) return;
+      const inField = !!(e.target as HTMLElement | null)?.closest('input, textarea, [contenteditable="true"]');
+      if (takeTransfer(e.clipboardData, 'paste', inField)) e.preventDefault();
     };
     window.addEventListener('paste', paste);
     return () => window.removeEventListener('paste', paste);
   });
 
-  // Let the whole window accept a dropped file
+  // Let the whole window (the drop zone included) accept a dropped file
   useEffect(() => {
-    const over = (e: DragEvent) => e.preventDefault();
+    const over = (e: DragEvent) => {
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+    };
     const drop = (e: DragEvent) => {
       e.preventDefault();
-      const f = e.dataTransfer?.files[0];
-      if (f) void onFile(f);
+      if (e.dataTransfer) takeTransfer(e.dataTransfer, 'drop');
     };
     window.addEventListener('dragover', over);
     window.addEventListener('drop', drop);
