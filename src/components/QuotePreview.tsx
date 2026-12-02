@@ -366,7 +366,7 @@ export function QuotePreview({ doc, widths, onWidths, head, onHead, highlights =
                 <tbody>
                   {lines.map((l, i) => (
                     <tr key={i} className={`row ${i >= LINE_ROWS ? 'overflow' : ''}`}>
-                      <td className="part" {...hl(`li:${i}:0`)}>{l.part}</td>
+                      <td className={l.part && !l.unit ? 'part sub' : 'part'} {...hl(`li:${i}:0`)}>{l.part}</td>
                       <td className="n" {...hl(`li:${i}:1`)}>{l.unit}</td>
                       <td className={i > 0 && l.part ? 'desc first' : 'desc'} {...hl(`li:${i}:2`)}>{l.desc}</td>
                       <td className="r n" {...hl(`li:${i}:3`)}>{qty(l.qty)}</td>

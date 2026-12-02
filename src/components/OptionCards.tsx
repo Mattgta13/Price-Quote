@@ -75,6 +75,14 @@ export function OptionCards({ cqr, choices, onChange }: Props) {
                   <input value={c.part} onChange={(e) => onChange(o.index, { part: e.target.value })} />
                 </label>
                 <label className="field">
+                  <span>Customer part #</span>
+                  <input
+                    value={c.customerPart ?? ''}
+                    placeholder="Optional: shown under the part number"
+                    onChange={(e) => onChange(o.index, { customerPart: e.target.value })}
+                  />
+                </label>
+                <label className="field">
                   <span>Description (one line per row)</span>
                   <textarea
                     rows={Math.max(3, c.descLines.length)}

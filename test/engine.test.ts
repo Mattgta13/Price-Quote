@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import JSZip from 'jszip';
 import { readWorkbook, type Sheet } from '../src/engine/xlsxRead';
 import { findCqrSheet, parseCqr, polyFilm, splitAddress, splitSuite } from '../src/engine/cqr';
-import { addToPrice, doubleStackFrom, buildQuote, buildSheets, defaultChoice, orderTypeFor, sheetDoc, shippingFor, type OptionChoice, type QuoteLine } from '../src/engine/quote';
+import { addToPrice, doubleStackFrom, buildLines, buildQuote, buildSheets, defaultChoice, orderTypeFor, sheetDoc, shippingFor, type OptionChoice, type QuoteLine } from '../src/engine/quote';
 import { fillTemplate } from '../src/engine/fill';
 import { splitAddr } from '../src/engine/cells';
 import { salesPersonFor } from '../src/engine/sales';
@@ -169,6 +169,28 @@ describe('part numbers', () => {
     ['2 Piece Suspension', '', '275# B Kraft', ''],
     ['SlipNShip', '', '', ''],
   ])('%s / %s / %s → %j', (item, style, board, out) => expect(p(item, style, board)).toBe(out));
+
+  it('adds "2 Piece Suspension (Half)" after Insert in the description', async () => {
+    const cqr = await loadCqr();
+    const first = (i: number) => defaultChoice(cqr.options[i], cqr.palletized).descLines[0];
+    expect(first(0)).toBe('SlipNShip™ Insert 2 Piece Suspension (Half)');
+    expect(first(2)).toBe('SlipNShip™ Insert');
+    expect(first(3)).toBe('Storque™ Pack Insert');
+  });
+
+  it("puts the customer's part number under ours when there is one", async () => {
+    const cqr = await loadCqr();
+    const opt = { ...cqr.options[3], customerPart: 'CUST-778' };
+    const c = defaultChoice(opt, cqr.palletized);
+    expect(c.customerPart).toBe('CUST-778');
+    const lines = buildLines({ ...cqr, options: cqr.options.map((o) => (o.index === 4 ? opt : o)) }, [{ ...c, include: true }]);
+    expect(lines.slice(0, 2).map((l) => [l.part, l.unit])).toEqual([['115-SP-A35004', 'Each'], ['CUST-778', '']]);
+    expect(lines[1].desc).not.toBe('');
+    const none = buildLines(cqr, [{ ...defaultChoice(cqr.options[3], cqr.palletized), include: true }]);
+    expect(none[1].part).toBe('');
+    // Not repeated when the customer part is what stands in as our part number
+    expect(defaultChoice({ ...opt, partNumber: 'CUST-778' }, cqr.palletized).customerPart).toBe('');
+  });
 
   it('uses the CQR number without its hyphen plus the two-digit option', () => {
     expect(p('SlipNShip', '2 Piece Suspension', '', 4, 'A-345')).toBe('160-SS-A34504');

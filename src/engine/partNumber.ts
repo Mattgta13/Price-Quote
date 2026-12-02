@@ -27,6 +27,10 @@ export interface PartInputs {
 
 const flat = (s: string) => s.replace(/[™®©]/g, '').replace(/\s+/g, ' ').trim();
 
+/** "2 Piece Suspension", "Two-piece suspension", "2pc Suspension", ... */
+export const isTwoPieceSuspension = (text: string) =>
+  /\b(2|two)\s*-?\s*(pc|pcs|piece|pieces)\b.*suspension/i.test(flat(text));
+
 /** SS for SlipNShip, SP for Storque Pack, '' if neither */
 export function brandCode(text: string): string {
   const t = flat(text);
@@ -60,7 +64,7 @@ export function partNumberFor(p: PartInputs): string {
   const corr = corrugateCode(p.board);
   const make = (prefix: string, middle: string) => (prefix && middle ? `${prefix}-${middle}-${suffix}` : '');
 
-  if (/\b(2|two)\s*-?\s*(pc|pcs|piece|pieces)\b.*suspension/i.test(all)) return make('160', brand);
+  if (isTwoPieceSuspension(all)) return make('160', brand);
   if (/\buni\s*-?\s*pack\b/i.test(all)) return make('153', brand);
   if (/\bRSC\b|\bRETT\b|roll\s*-?\s*end/i.test(all)) return make(corr, 'A4');
   if (/sling\s*-?\s*spring/i.test(all)) return make(corr, '04');

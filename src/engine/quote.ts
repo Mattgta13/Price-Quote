@@ -2,6 +2,7 @@
 import { addDays, todayIso } from './cells';
 import { hasPrices, type CqrData, type CqrOption } from './cqr';
 import { salesPersonFor, type SalesPerson } from './sales';
+import { isTwoPieceSuspension } from './partNumber';
 
 /** Line-item rows available on the quote template (rows 17-34). */
 export const LINE_ROWS = 18;
@@ -19,6 +20,8 @@ export interface OptionChoice {
   include: boolean;
   pricing: Pricing;
   part: string;
+  /** The customer's own part number, printed under ours; '' for none */
+  customerPart?: string;
   descLines: string[];
 }
 
@@ -131,7 +134,10 @@ const DIMS = /\d.*\bx\b.*\d/i;
 
 export function defaultDescLines(o: CqrOption, palletized: boolean): string[] {
   const lines: string[] = [];
-  if (o.itemName) lines.push(`${o.itemName} Insert`);
+  if (o.itemName) {
+    const suspension = isTwoPieceSuspension(`${o.style} ${o.itemName}`) ? ' 2 Piece Suspension (Half)' : '';
+    lines.push(`${o.itemName} Insert${suspension}`);
+  }
   const material = [o.board, o.film ? `w/ ${o.film} film attached` : ''].filter(Boolean).join(' ');
   if (material) lines.push(material);
   if (o.dimensions) lines.push(`Assembled OD: ${o.dimensions}`);
@@ -164,6 +170,8 @@ export function defaultChoice(o: CqrOption, palletized: boolean): OptionChoice {
     include: false,
     pricing,
     part: o.partNumber,
+    // Not repeated when the CQR's customer part is already standing in as our part number
+    customerPart: o.customerPart && o.customerPart !== o.partNumber ? o.customerPart : '',
     descLines: defaultDescLines(o, palletized),
   };
 }
@@ -190,6 +198,12 @@ export function buildLines(cqr: CqrData, choices: OptionChoice[]): QuoteLine[] {
     for (let i = 0; i < height; i++) lines.push(emptyLine());
     lines[start].part = choice.part;
     lines[start].unit = 'Each';
+    // The customer's part number goes in the Part number column on the row below ours
+    const custPart = choice.customerPart?.trim();
+    if (custPart) {
+      if (lines.length === start + 1) lines.push(emptyLine());
+      lines[start + 1].part = custPart;
+    }
     desc.forEach((d, i) => (lines[start + i].desc = d));
     tiers.forEach((t, i) => {
       const l = lines[start + tierStart + i];

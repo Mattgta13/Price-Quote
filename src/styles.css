@@ -747,6 +747,10 @@ textarea:focus {
 .qp-li .part {
   font-weight: 700;
 }
+/* The customer's part number, under ours: a reference, not a new item */
+.qp-li .part.sub {
+  font-weight: 400;
+}
 .qp-li .tot {
   background: var(--qgrey);
 }
