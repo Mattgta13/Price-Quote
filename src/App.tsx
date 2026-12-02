@@ -42,7 +42,7 @@ function blankDoc(): QuoteDoc {
     expiration: addDays(date, EXPIRATION_DAYS),
     cqrNumber: '',
     customerId: '',
-    customer: { name: '', company: '', street: '', cityStZip: '', phone: '', email: '' },
+    customer: { name: '', company: '', street: '', suite: '', cityStZip: '', phone: '', email: '' },
     terms: { orderType: '', blanketLength: '', releaseQty: '', overages: '', leadTime: '', payment: 'TBD', currency: 'USD' },
     shipping: { unit: '', qtyCase: '', qtyPallet: '', palletWeight: DEFAULT_PALLET_WEIGHT, doubleStack: '', palletDims: '', freight: 'Not Included' },
     lines: [],

@@ -9,6 +9,10 @@ import { salesPhone } from '../engine/sales';
 
 const PAGE_W = 816; // 8.5in at 96dpi
 
+/** Customer box lines; the suite gets its own line only when it's filled in. */
+export const customerLines = (c: QuoteDoc['customer']) =>
+  [c.name, c.company, c.street, ...(c.suite.trim() ? [c.suite.trim()] : []), c.cityStZip, c.phone, c.email];
+
 // Line-item column widths in px, left to right. null = Description, which takes what's left.
 export type Widths = (number | null)[];
 const DEFAULT_WIDTHS: Widths = [100, 40, null, 48, 70, 50, 90];
@@ -325,7 +329,7 @@ export function QuotePreview({ doc, widths, onWidths, head, onHead, highlights =
                 {handle('sec0', dragSection(0), resetSections, 'Drag to resize · double-click to reset')}
                 <div className="qp-tab">Customer</div>
                 <div className="qp-cell">
-                  {[c.name, c.company, c.street, c.cityStZip, c.phone, c.email].map((v, i) => (
+                  {customerLines(c).map((v, i) => (
                     <div key={i} {...hl(`cust:${i}`)}>{v || ' '}</div>
                   ))}
                 </div>

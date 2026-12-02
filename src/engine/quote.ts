@@ -40,6 +40,8 @@ export interface QuoteDoc {
     name: string;
     company: string;
     street: string;
+    /** Optional line under the street; left out of the sheet when empty */
+    suite: string;
     cityStZip: string;
     phone: string;
     email: string;
@@ -332,6 +334,7 @@ export function buildQuote(cqr: CqrData, choices: OptionChoice[], customerId = '
       name: cqr.customer.contact,
       company: cqr.customer.company,
       street: cqr.customer.street,
+      suite: cqr.customer.suite,
       cityStZip: cqr.customer.cityStZip,
       phone: cqr.customer.phone,
       email: cqr.customer.email,

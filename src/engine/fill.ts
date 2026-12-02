@@ -153,7 +153,9 @@ export async function fillTemplate(template: ArrayBuffer | Uint8Array, q: QuoteD
 
   // ---- Customer / Terms / Shipping boxes ----
   const c = q.customer;
-  [c.name, c.company, c.street, c.cityStZip, c.phone, c.email].forEach((v, i) => sheet.set(`A${9 + i}`, text(v)));
+  // Suite gets its own line under the street only when filled in; row 15 takes the overflow
+  const custLines = [c.name, c.company, c.street, ...(c.suite.trim() ? [c.suite.trim()] : []), c.cityStZip, c.phone, c.email];
+  for (let i = 0; i < 7; i++) sheet.set(`A${9 + i}`, text(custLines[i]), i === 6 ? sheet.styleOf('A14') : undefined);
   const t = q.terms;
   sheet.set('D11', text('Release Quantity:'));
   sheet.set('D13', text('Initial Lead Time:'));

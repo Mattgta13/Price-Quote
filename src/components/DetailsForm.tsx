@@ -62,6 +62,7 @@ export function DetailsForm({ doc, onChange, customerSource, children }: Props) 
         {text('customer', 'name', 'Contact name')}
         {text('customer', 'company', 'Company')}
         {text('customer', 'street', 'Street address')}
+        {text('customer', 'suite', 'Suite #', 'Optional, e.g. Suite 200')}
         {text('customer', 'cityStZip', 'City, ST ZIP')}
         {text('customer', 'phone', 'Phone')}
         {text('customer', 'email', 'Email')}

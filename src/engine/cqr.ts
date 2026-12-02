@@ -7,6 +7,8 @@ export interface CqrCustomer {
   contact: string;
   company: string;
   street: string;
+  /** "Suite 200", "Unit 7", "#12": printed on its own line under the street */
+  suite: string;
   cityStZip: string;
   phone: string;
   officePhone: string;
@@ -154,11 +156,13 @@ export function parseCqr(sheet: Sheet): CqrData {
   const distListed = Object.values(dist).some(Boolean);
   const who = distListed ? dist : user;
   const customerSource: CqrData['customerSource'] = distListed ? 'Distributor' : Object.values(user).some(Boolean) ? 'User' : '';
-  const [street, cityStZip] = splitAddress(who.location);
+  const [fullStreet, cityStZip] = splitAddress(who.location);
+  const [street, suite] = splitSuite(fullStreet);
   const customer: CqrCustomer = {
     contact: who.contact,
     company: who.company,
     street,
+    suite,
     cityStZip,
     phone: who.mobile || who.office,
     officePhone: who.office,
@@ -400,6 +404,14 @@ const tidy = (s: string) => s.replace(/\s+/g, ' ').replace(/[\s,]+$/, '').trim()
  * commas, no commas at all ("2141 N Williams Ave Portland OR 97227"), suites, PO boxes, full
  * state names and ZIP+4 / Canadian postal codes.
  */
+/** "100 Industrial Pkwy Suite 200" → ["100 Industrial Pkwy", "Suite 200"]; no suite → [street, ""]. */
+export function splitSuite(street: string): [string, string] {
+  const m = new RegExp(String.raw`^(.*?\S)[\s,]+(${UNIT})\s*$`, 'i').exec(street.trim());
+  // Keep "#" etc. on the street when nothing but the unit is there
+  if (!m || !/\d|[A-Z]{2}/i.test(m[1])) return [street.trim(), ''];
+  return [m[1].replace(/[\s,]+$/, ''), m[2]];
+}
+
 export function splitAddress(s: string): [string, string] {
   const text = s.replace(/\r/g, '').trim();
   if (!text) return ['', ''];

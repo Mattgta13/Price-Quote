@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import JSZip from 'jszip';
 import { readWorkbook, type Sheet } from '../src/engine/xlsxRead';
-import { findCqrSheet, parseCqr, polyFilm, splitAddress } from '../src/engine/cqr';
+import { findCqrSheet, parseCqr, polyFilm, splitAddress, splitSuite } from '../src/engine/cqr';
 import { addToPrice, doubleStackFrom, buildQuote, buildSheets, defaultChoice, orderTypeFor, sheetDoc, shippingFor, type OptionChoice, type QuoteLine } from '../src/engine/quote';
 import { fillTemplate } from '../src/engine/fill';
 import { splitAddr } from '../src/engine/cells';
@@ -144,6 +144,29 @@ describe('CQR reader', () => {
     ['250 Center St Center Point AL 35215', '250 Center St', 'Center Point, AL 35215'],
   ])('splits "%s"', (input, street, city) => {
     expect(splitAddress(input)).toEqual([street, city]);
+  });
+});
+
+describe('suite', () => {
+  it.each([
+    ['100 Industrial Pkwy Suite 200', '100 Industrial Pkwy', 'Suite 200'],
+    ['100 Industrial Pkwy, Ste. 4B', '100 Industrial Pkwy', 'Ste. 4B'],
+    ['2141 N Williams Ave Unit 7', '2141 N Williams Ave', 'Unit 7'],
+    ['55 Oak St #12', '55 Oak St', '#12'],
+    ['9 Elm Rd Bldg 3', '9 Elm Rd', 'Bldg 3'],
+    ['100 Main St.', '100 Main St.', ''],
+    ['PO Box 77', 'PO Box 77', ''],
+    ['', '', ''],
+  ])('%j → %j + %j', (input, street, suite) => expect(splitSuite(input)).toEqual([street, suite]));
+
+  it('puts the suite on its own Excel line under the street, and leaves no gap without one', async () => {
+    const cqr = await loadCqr();
+    const q = sheetDoc(buildQuote(cqr, choose(cqr, [{ index: 4 }])), buildSheets(cqr, choose(cqr, [{ index: 4 }]))[0]);
+    const withSuite = (await readWorkbook(await fillTemplate(templateFile, { ...q, customer: { ...q.customer, suite: 'Suite 200' } }))).find((s) => s.name === 'Quote')!;
+    expect(['A11', 'A12', 'A13', 'A15'].map((a) => val(withSuite, a))).toEqual(['100 Main St.', 'Suite 200', 'Springfield, IL 62701', 'pat@example.com']);
+    const without = (await readWorkbook(await fillTemplate(templateFile, q))).find((s) => s.name === 'Quote')!;
+    expect(['A11', 'A12', 'A14'].map((a) => val(without, a))).toEqual(['100 Main St.', 'Springfield, IL 62701', 'pat@example.com']);
+    expect(val(without, 'A15') ?? '').toBe('');
   });
 });
 
