@@ -384,7 +384,11 @@ export function QuotePreview({ doc, widths, onWidths, head, onHead, highlights =
             <div className="qp-sec qp-bottom">
               <div className="qp-comments">
                 <div className="qp-lab">Terms of sale and other comments</div>
-                <div className="body">{doc.comments}</div>
+                <div className="body">
+                  {doc.comments.split('\n').map((line, i) => (
+                    <div key={i} {...hl(`cmt:${i}`)}>{line || '\u00a0'}</div>
+                  ))}
+                </div>
               </div>
               <div className="qp-thanks">
                 <div className="big">Thank you for the opportunity to quote!</div>

@@ -299,12 +299,6 @@ export function App() {
 
         <section className="right">
           <div className="toolbar">
-            <button type="button" className="primary" disabled={!sheets.length || anyTooLong || busy} onClick={downloadAll}>
-              {busy ? 'Building…' : sheets.length > 1 ? `Download all Excel (${sheets.length}, .zip)` : 'Download Excel'}
-            </button>
-            <button type="button" disabled={!sheets.length} onClick={() => print()}>
-              {sheets.length > 1 ? `Print / Save all as PDF (${sheets.length})` : 'Print / Save as PDF'}
-            </button>
             <Highlighter
               active={highlighting}
               onActive={setHighlighting}
@@ -321,6 +315,14 @@ export function App() {
               <span className="over">A sheet has more than {LINE_ROWS} line rows: the Excel template holds {LINE_ROWS}.</span>
             )}
             {cqr && !sheets.length && <span className="file-out">Tick an option to make a quote sheet.</span>}
+            <div className="toolbar-actions">
+            <button type="button" className="primary" disabled={!sheets.length || anyTooLong || busy} onClick={downloadAll}>
+              {busy ? 'Building…' : sheets.length > 1 ? `Download all Excel (${sheets.length}, .zip)` : 'Download Excel'}
+            </button>
+            <button type="button" disabled={!sheets.length} onClick={() => print()}>
+              {sheets.length > 1 ? `Print / Save all as PDF (${sheets.length})` : 'Print / Save as PDF'}
+            </button>
+            </div>
           </div>
 
           <div className="sheets">

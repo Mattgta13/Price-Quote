@@ -465,6 +465,14 @@ textarea:focus {
   opacity: 0.45;
   cursor: default;
 }
+/* Download / Print sit at the far right, even when the toolbar wraps */
+.toolbar-actions {
+  margin-left: auto;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+}
 .toolbar .over {
   font-size: 13px;
 }
@@ -972,9 +980,18 @@ textarea:focus {
   box-sizing: border-box;
   background-image: conic-gradient(red, yellow, lime, cyan, blue, magenta, red) !important;
 }
+.highlighter .swatch.custom {
+  overflow: hidden;
+}
+/* The real colour input is invisible and sized exactly to the swatch, so it can't cover Clear */
 .highlighter .swatch.custom input {
   position: absolute;
   inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
   opacity: 0;
   cursor: pointer;
 }
@@ -986,10 +1003,14 @@ textarea:focus {
   font-weight: 600;
 }
 
-/* Rows in the Customer / Terms / Shipping boxes highlight right out to the column rules */
+/* Rows in the Customer / Terms / Shipping boxes and the comments highlight right out to the column rules */
 .qp-cell [data-hl] {
   margin: 0 -14px;
   padding: 0 14px;
+}
+.qp-comments [data-hl] {
+  margin: 0 -16px;
+  padding: 0 16px;
 }
 /* Highlighter on: a hand cursor, a hint of what a click will mark, and no column dragging */
 .page.highlighting,
