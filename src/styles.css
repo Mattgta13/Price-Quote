@@ -499,7 +499,9 @@ textarea:focus {
 .preview-outer {
   position: relative;
   padding: 16px;
-  overflow: hidden;
+  /* clip, not hidden: a hidden box can still be scrolled (by a drag or focus), which shifted
+     the page up under the sheet's button bar */
+  overflow: clip;
   /* Don't let the pane squash the page: keep its full height so the pane scrolls */
   flex-shrink: 0;
 }
@@ -668,8 +670,9 @@ textarea:focus {
 .qp-grip {
   position: absolute;
   top: 0;
-  right: -5px;
-  width: 9px;
+  /* width and offset are set inline so the grab area stays ~12 screen px at any zoom */
+  right: -6px;
+  width: 12px;
   height: 100%;
   cursor: col-resize;
   z-index: 2;
@@ -678,7 +681,8 @@ textarea:focus {
 .qp-grip::after {
   content: '';
   position: absolute;
-  left: 3px;
+  left: 50%;
+  transform: translateX(-50%);
   top: 0;
   width: 3px;
   height: 100%;

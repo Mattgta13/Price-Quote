@@ -110,9 +110,11 @@ export function QuotePreview({ doc, widths, onWidths }: Props) {
     grip.addEventListener('pointercancel', up);
   };
   const resetWidths = () => onWidths(DEFAULT_WIDTHS, true);
+  const gripW = Math.max(12, Math.round(12 / scale));
   const grip = (i: number) => (
     <div
       className={`qp-grip ${dragging === i ? 'active' : ''}`}
+      style={{ width: gripW, right: -gripW / 2 }}
       title="Drag to resize · double-click to reset all columns"
       onPointerDown={startDrag(i)}
       onDoubleClick={resetWidths}
