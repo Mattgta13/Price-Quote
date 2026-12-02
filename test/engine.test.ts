@@ -190,6 +190,17 @@ describe('type of order', () => {
     expect(sheetDoc({ ...q, terms: { ...q.terms, orderType: 'Contract' } }, mixed).terms.orderType).toBe('Contract');
     expect(sheetDoc(q, { ...sheet, lines: [] }, 'Blanket').terms.orderType).toBe('Blanket');
   });
+
+  it('sets Release Quantity to As Needed when the sheet has a blanket price, unless typed in', async () => {
+    const cqr = await loadCqr();
+    const q = buildQuote(cqr, choose(cqr, [{ index: 4 }]));
+    const [sheet] = buildSheets(cqr, choose(cqr, [{ index: 4 }]));
+    expect(sheetDoc(q, sheet).terms.releaseQty).toBe('');
+    const blanket = { ...sheet, lines: sheet.lines.map((l) => (l.price !== null && l.terms === 'Spot' ? { ...l, terms: 'Blanket' } : l)) };
+    expect(sheetDoc(q, blanket).terms.releaseQty).toBe('As Needed');
+    expect(sheetDoc({ ...q, terms: { ...q.terms, releaseQty: '2,000/mo' } }, blanket).terms.releaseQty).toBe('2,000/mo');
+    expect(sheetDoc({ ...q, terms: { ...q.terms, orderType: 'Spot/Blanket' } }, sheet).terms.releaseQty).toBe('As Needed');
+  });
 });
 
 describe('add to price amount', () => {
@@ -338,6 +349,7 @@ describe('template filler', () => {
     expect(val(sheet, 'A9')).toBe('Pat Sample');
     expect(val(sheet, 'A14')).toBe('pat@example.com');
     expect(val(sheet, 'F9')).toBe('Spot');
+    expect(val(sheet, 'D11')).toBe('Release Quantity:');
     expect(val(sheet, 'F12')).toBe('+/- 10%');
     expect(val(sheet, 'F13')).toBe('6-8 Weeks');
     expect(val(sheet, 'K9')).toBe('Pallet');

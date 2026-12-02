@@ -277,6 +277,8 @@ export function buildSheets(cqr: CqrData, choices: OptionChoice[]): QuoteSheet[]
     }));
 }
 
+export const RELEASE_AS_NEEDED = 'As Needed';
+
 const isBlanket = (terms: string) => /BLANKET|BLKT/i.test(terms);
 const isSpot = (terms: string) => /SPOT/i.test(terms);
 
@@ -306,8 +308,10 @@ export function sheetDoc(
   cqrOrderType = '',
 ): QuoteDoc {
   const orderType = doc.terms.orderType.trim() || orderTypeFor(sheet.lines) || cqrOrderType;
+  // A sheet with a blanket price releases "As Needed" unless a release quantity is typed in
+  const releaseQty = doc.terms.releaseQty.trim() || (isBlanket(orderType) ? RELEASE_AS_NEEDED : '');
   const lines = applyPriceAdd(sheet.lines, sheet.priceAdd);
-  return { ...doc, lines, shipping: sheet.shipping, terms: { ...doc.terms, orderType } };
+  return { ...doc, lines, shipping: sheet.shipping, terms: { ...doc.terms, orderType, releaseQty } };
 }
 
 export function defaultComments(cqr: CqrData): string {

@@ -155,6 +155,7 @@ export async function fillTemplate(template: ArrayBuffer | Uint8Array, q: QuoteD
   const c = q.customer;
   [c.name, c.company, c.street, c.cityStZip, c.phone, c.email].forEach((v, i) => sheet.set(`A${9 + i}`, text(v)));
   const t = q.terms;
+  sheet.set('D11', text('Release Quantity:'));
   sheet.set('D13', text('Initial Lead Time:'));
   [t.orderType, t.blanketLength, t.releaseQty, t.overages, t.leadTime, t.payment].forEach((v, i) =>
     sheet.set(`F${9 + i}`, text(v)),

@@ -261,7 +261,7 @@ export function QuotePreview({ doc, widths, onWidths, head, onHead, highlights =
   const terms: [string, string][] = [
     ['Type of order', t.orderType],
     ['Blanket length', t.blanketLength],
-    ['Release qty', t.releaseQty],
+    ['Release Quantity', t.releaseQty],
     ['Overages', t.overages],
     ['Lead time', t.leadTime],
     ['Payment', t.payment],
