@@ -42,12 +42,12 @@ export function DropZone({ fileName, onFile }: Props) {
       {fileName ? (
         <>
           <div className="drop-file">{fileName}</div>
-          <div className="drop-hint">Drop another CQR here or click to replace</div>
+          <div className="drop-hint">Drop or paste another CQR here, or click to replace</div>
         </>
       ) : (
         <>
-          <div className="drop-title">Drop the CQR spreadsheet here</div>
-          <div className="drop-hint">or click to choose a file (.xlsx)</div>
+          <div className="drop-title">Drop or paste the CQR spreadsheet here</div>
+          <div className="drop-hint">or click to choose a file (.xlsx). You can also copy the CQR’s cells in Excel and paste them (⌘V).</div>
         </>
       )}
     </div>

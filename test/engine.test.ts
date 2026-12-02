@@ -8,6 +8,7 @@ import { fillTemplate } from '../src/engine/fill';
 import { splitAddr } from '../src/engine/cells';
 import { salesPersonFor } from '../src/engine/sales';
 import { partNumberFor } from '../src/engine/partNumber';
+import { looksLikeCqrText, sheetFromPaste, splitTsv } from '../src/engine/pastedCells';
 
 const cqrFile = readFileSync('test/fixtures/cqr-sample.xlsx');
 const templateFile = readFileSync('src/assets/quote-template.xlsx');
@@ -86,6 +87,23 @@ describe('CQR reader', () => {
     expect(tooling(1)).toEqual([['One time setup charge for 115-SP-A35004', 1350]]);
   });
 
+  it('fills Customer ID with the customer company, else the distributor', async () => {
+    const cqr = await loadCqr();
+    expect(cqr.customerName).toBe('Sample Packaging Co'); // no USER company on the sample: the distributor
+    expect(buildQuote(cqr, choose(cqr, [{ index: 4 }])).customerId).toBe('Sample Packaging Co');
+    expect(buildQuote({ ...cqr, customerName: 'End User Inc' }, choose(cqr, [{ index: 4 }])).customerId).toBe('End User Inc');
+    expect(buildQuote(cqr, choose(cqr, [{ index: 4 }]), 'SAMP01').customerId).toBe('SAMP01');
+  });
+
+  it('names the end customer for the Customer ID even when a distributor fills the Customer box', async () => {
+    const sheet = findCqrSheet(await readWorkbook(cqrFile));
+    const cells = [...sheet.cells, { ...splitAddr('I5'), value: 'End User Inc' }].sort((x, y) => x.row - y.row || x.col - y.col);
+    const byKey = new Map(cells.map((c) => [`${c.row}:${c.col}`, c]));
+    const cqr = parseCqr({ name: sheet.name, cells, get: (r, c) => byKey.get(`${r}:${c}`) });
+    expect(cqr.customer.company).toBe('Sample Packaging Co');
+    expect(cqr.customerName).toBe('End User Inc');
+  });
+
   it('uses the distributor when one is listed', async () => {
     const cqr = await loadCqr();
     expect(cqr.customerSource).toBe('Distributor');
@@ -112,6 +130,7 @@ describe('CQR reader', () => {
     const cqr = parseCqr({ name: sheet.name, cells, get: (r, c) => byKey.get(`${r}:${c}`) });
 
     expect(cqr.customerSource).toBe('User');
+    expect(cqr.customerName).toBe('End User Inc');
     expect(cqr.customer).toMatchObject({
       contact: 'Lee User',
       company: 'End User Inc',
@@ -145,6 +164,67 @@ describe('CQR reader', () => {
     ['250 Center St Center Point AL 35215', '250 Center St', 'Center Point, AL 35215'],
   ])('splits "%s"', (input, street, city) => {
     expect(splitAddress(input)).toEqual([street, city]);
+  });
+});
+
+describe('pasted cells', () => {
+  /** The sample CQR as Excel puts it on the clipboard: shown text, tabs, quoted multi-line cells. */
+  async function clipboardText() {
+    const sheet = findCqrSheet(await readWorkbook(cqrFile));
+    const maxRow = Math.max(...sheet.cells.map((c) => c.row));
+    const maxCol = Math.max(...sheet.cells.map((c) => c.col));
+    const shown = (c?: { value: string | number; date?: string }) => {
+      if (!c) return '';
+      if (c.date) {
+        const [y, m, d] = c.date.split('-').map(Number);
+        return `${m}/${d}/${y}`;
+      }
+      if (typeof c.value === 'number') return Number.isInteger(c.value) ? c.value.toLocaleString('en-US') : `$${c.value.toFixed(2)}`;
+      return /[\t\n"]/.test(c.value) ? `"${c.value.replace(/"/g, '""')}"` : c.value;
+    };
+    const lines: string[] = [];
+    for (let r = 1; r <= maxRow; r++) {
+      const row: string[] = [];
+      for (let c = 1; c <= maxCol; c++) row.push(shown(sheet.get(r, c)));
+      lines.push(row.join('\t'));
+    }
+    return lines.join('\r\n');
+  }
+
+  it('splits quoted cells with tabs and line breaks', () => {
+    const q = '"';
+    const text = `a\t${q}two\nlines${q}\tc\r\n${q}say ${q}${q}hi${q}${q}${q}\t\t1`;
+    expect(splitTsv(text)).toEqual([
+      ['a', 'two\nlines', 'c'],
+      ['say "hi"', '', '1'],
+    ]);
+  });
+
+  it('reads pasted Excel cells the same as the file', async () => {
+    const fromFile = await loadCqr();
+    const text = await clipboardText();
+    expect(looksLikeCqrText(text)).toBe(true);
+    const pasted = parseCqr(findCqrSheet([sheetFromPaste(text)]));
+    expect(pasted.cqrNumber).toBe(fromFile.cqrNumber);
+    expect(pasted.quoteDate).toBe(fromFile.quoteDate);
+    expect(pasted.customer).toEqual(fromFile.customer);
+    expect(pasted.releases).toEqual(fromFile.releases);
+    expect(pasted.options.map((o) => [o.partNumber, o.amortized, o.notAmortized, o.setup, o.film])).toEqual(
+      fromFile.options.map((o) => [o.partNumber, o.amortized, o.notAmortized, o.setup, o.film]),
+    );
+  });
+
+  it('copes with a copy that starts a few columns in', async () => {
+    const fromFile = await loadCqr();
+    const shifted = (await clipboardText()).split('\r\n').map((l) => '\t\t' + l).join('\r\n');
+    const pasted = parseCqr(findCqrSheet([sheetFromPaste(shifted)]));
+    expect(pasted.options.map((o) => o.partNumber)).toEqual(fromFile.options.map((o) => o.partNumber));
+    expect(pasted.customer.company).toBe(fromFile.customer.company);
+  });
+
+  it('ignores text that is not a CQR', () => {
+    expect(looksLikeCqrText('just some words')).toBe(false);
+    expect(looksLikeCqrText('a\tb\tc')).toBe(false);
   });
 });
 

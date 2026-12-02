@@ -8,7 +8,8 @@ import { DetailsForm } from './components/DetailsForm';
 import { LinesEditor } from './components/LinesEditor';
 import { QuotePreview, useColumnWidths, useHeadLayout } from './components/QuotePreview';
 import { Highlighter, HIGHLIGHT_DEFAULT } from './components/Highlighter';
-import { readWorkbook } from './engine/xlsxRead';
+import { readWorkbook, type Sheet } from './engine/xlsxRead';
+import { looksLikeCqrText, sheetFromPaste } from './engine/pastedCells';
 import { findCqrSheet, hasPrices, parseCqr, type CqrData } from './engine/cqr';
 import { fillTemplate } from './engine/fill';
 import { DEFAULT_SALES } from './engine/sales';
@@ -78,10 +79,12 @@ export function App() {
   const [colWidths, setColWidths] = useColumnWidths();
   const [headLayout, setHeadLayout] = useHeadLayout();
 
-  const load = useCallback(async (name: string, data: ArrayBuffer) => {
+  /** A CQR from a workbook file's bytes, or from cells pasted out of Excel. */
+  const load = useCallback(async (name: string, data: ArrayBuffer | Sheet) => {
     setError(null);
     try {
-      const parsed = parseCqr(findCqrSheet(await readWorkbook(data)));
+      const sheet = data instanceof ArrayBuffer ? findCqrSheet(await readWorkbook(data)) : findCqrSheet([data]);
+      const parsed = parseCqr(sheet);
       // Pre-select options that already have prices
       const initial = parsed.options.map((o) => ({ ...defaultChoice(o, parsed.palletized), include: hasPrices(o) }));
       setCqr(parsed);
@@ -95,6 +98,33 @@ export function App() {
   }, []);
 
   const onFile = async (f: File) => load(f.name, await f.arrayBuffer());
+
+  // Paste a CQR anywhere on the page (not into a text box): a copied .xlsx file, or the cells
+  // copied from the CQR open in Excel.
+  useEffect(() => {
+    const paste = (e: ClipboardEvent) => {
+      const data = e.clipboardData;
+      if (!data) return;
+      const file = [...data.files].find((f) => /\.(xlsx|xlsm)$/i.test(f.name) || /spreadsheetml/.test(f.type));
+      if (file) {
+        e.preventDefault();
+        void onFile(file);
+        return;
+      }
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('input, textarea, [contenteditable="true"]')) return;
+      const text = data.getData('text/plain');
+      if (looksLikeCqrText(text)) {
+        e.preventDefault();
+        void load('Pasted from Excel', sheetFromPaste(text));
+      } else if (data.files.length || text.includes('\t')) {
+        e.preventDefault();
+        setError("That paste doesn't look like a CQR: copy the .xlsx file, or select all the CQR's cells in Excel and copy them.");
+      }
+    };
+    window.addEventListener('paste', paste);
+    return () => window.removeEventListener('paste', paste);
+  });
 
   // Let the whole window accept a dropped file
   useEffect(() => {

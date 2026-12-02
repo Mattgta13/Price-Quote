@@ -336,6 +336,7 @@ export function defaultComments(cqr: CqrData): string {
   return parts.join('\n');
 }
 
+/** customerId: one typed in earlier for this company, if any; otherwise the CQR's customer name. */
 export function buildQuote(cqr: CqrData, choices: OptionChoice[], customerId = ''): QuoteDoc {
   const date = cqr.quoteDate || todayIso();
   const blanket = hasBlanket(cqr);
@@ -343,7 +344,7 @@ export function buildQuote(cqr: CqrData, choices: OptionChoice[], customerId = '
     date,
     expiration: addDays(date, EXPIRATION_DAYS),
     cqrNumber: cqr.cqrNumber,
-    customerId,
+    customerId: customerId || cqr.customerName,
     customer: {
       name: cqr.customer.contact,
       company: cqr.customer.company,

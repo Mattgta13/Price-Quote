@@ -65,6 +65,8 @@ export interface CqrData {
   options: CqrOption[];
   /** "Submitted by:" on the CQR, e.g. "Matt LeRoy (MDL)" */
   submittedBy: string;
+  /** For the Customer ID: the end customer's (USER) company, else the distributor's */
+  customerName: string;
   warnings: string[];
 }
 
@@ -325,6 +327,7 @@ export function parseCqr(sheet: Sheet): CqrData {
 
   return {
     submittedBy: textRight(findLabel('SUBMITTED BY:')),
+    customerName: user.company || dist.company,
     cqrNumber,
     quoteDate,
     customer,
