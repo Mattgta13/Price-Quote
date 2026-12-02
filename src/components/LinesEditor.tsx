@@ -1,6 +1,6 @@
 // One quote sheet's own details: its shipping box and its line item rows.
-import { LINE_ROWS, emptyLine, usedLines, type QuoteLine, type Shipping } from '../engine/quote';
-import { parseNum } from '../format';
+import { LINE_ROWS, addToPrice, emptyLine, isChargeLine, usedLines, type PriceAdd, type QuoteLine, type Shipping } from '../engine/quote';
+import { money, parseNum } from '../format';
 
 interface Props {
   /** e.g. "Option 4 · A350-04" */
@@ -10,6 +10,8 @@ interface Props {
   onRebuild: () => void;
   shipping: Shipping;
   onShipping: (shipping: Shipping) => void;
+  priceAdd?: PriceAdd;
+  onPriceAdd: (add: PriceAdd) => void;
 }
 
 const SHIPPING_FIELDS: [keyof Shipping, string][] = [
@@ -17,11 +19,14 @@ const SHIPPING_FIELDS: [keyof Shipping, string][] = [
   ['qtyCase', 'Quantity/case'],
   ['qtyPallet', 'Quantity/pallet'],
   ['palletWeight', 'Pallet weight'],
+  ['palletDims', 'Pallet dims'],
+  ['doubleStack', 'Double stack'],
   ['freight', 'Freight charge'],
-  ['currency', 'Currency'],
 ];
 
-export function LinesEditor({ title, lines, onChange, onRebuild, shipping, onShipping }: Props) {
+export function LinesEditor({ title, lines, onChange, onRebuild, shipping, onShipping, priceAdd, onPriceAdd }: Props) {
+  const add: PriceAdd = priceAdd ?? { pct: null, flat: null };
+  const adding = !!(add.pct || add.flat);
   const setLine = (i: number, patch: Partial<QuoteLine>) => onChange(lines.map((l, j) => (j === i ? { ...l, ...patch } : l)));
   const insertLine = (i: number) => {
     const next = [...lines];
@@ -51,6 +56,23 @@ export function LinesEditor({ title, lines, onChange, onRebuild, shipping, onShi
           Rebuild from options
         </button>
       </div>
+      <div className="price-add">
+        <span className="label">Add to Price amount</span>
+        <label className="unit-box" title="Percentage added to every product unit price on this sheet (not tooling)">
+          <NumInput value={add.pct} onChange={(pct) => onPriceAdd({ ...add, pct })} />
+          <span>%</span>
+        </label>
+        <label className="unit-box pre" title="Flat amount added to every product unit price on this sheet (not tooling)">
+          <span>$</span>
+          <NumInput value={add.flat} onChange={(flat) => onPriceAdd({ ...add, flat })} />
+        </label>
+        {adding && (
+          <button type="button" className="link" onClick={() => onPriceAdd({ pct: null, flat: null })}>
+            Clear
+          </button>
+        )}
+      </div>
+      {adding && <p className="hint price-add-hint">Product prices below are before the add-on; the sheet shows them with it. Tooling is not changed.</p>}
       <div className="lines-wrap">
         <table className="lines">
           <thead>
@@ -81,6 +103,7 @@ export function LinesEditor({ title, lines, onChange, onRebuild, shipping, onShi
                 </td>
                 <td>
                   <NumInput value={l.price} onChange={(n) => setLine(i, { price: n })} />
+                  {adding && l.price !== null && !isChargeLine(l) && <div className="with-add">→ {money(addToPrice(l.price, add))}</div>}
                 </td>
                 <td>
                   <input value={l.terms} onChange={(e) => setLine(i, { terms: e.target.value })} />

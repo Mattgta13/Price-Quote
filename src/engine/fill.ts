@@ -159,11 +159,24 @@ export async function fillTemplate(template: ArrayBuffer | Uint8Array, q: QuoteD
   [t.orderType, t.blanketLength, t.releaseQty, t.overages, t.leadTime, t.payment].forEach((v, i) =>
     sheet.set(`F${9 + i}`, text(v)),
   );
+  // Currency moved from Shipping to Terms: a seventh terms row in the blank row 15
+  sheet.set('D15', text('Currency:'), sheet.styleOf('D14'));
+  sheet.set('E15', { kind: 'empty' }, sheet.styleOf('E14'));
+  sheet.set('F15', text(t.currency), sheet.styleOf('F14'));
   const s = q.shipping;
-  [s.unit, s.qtyCase, s.qtyPallet, s.freight, s.currency].forEach((v, i) => sheet.set(`K${9 + i}`, text(v)));
-  // The template's sixth shipping row is empty: pallet weight goes there.
-  sheet.set('I14', text(s.palletWeight ? 'Pallet Weight:' : ''), sheet.styleOf('I13'));
-  sheet.set('K14', text(s.palletWeight), sheet.styleOf('K13'));
+  const ship: [string, string][] = [
+    ['Shipping Unit:', s.unit],
+    ['Quantity/Case:', s.qtyCase],
+    ['Quantity/Pallet:', s.qtyPallet],
+    ['Pallet Weight:', s.palletWeight],
+    ['Pallet Dims:', s.palletDims],
+    ['Double Stack:', s.doubleStack],
+    ['Freight Charge:', s.freight],
+  ];
+  ship.forEach(([label, v], i) => {
+    sheet.set(`I${9 + i}`, text(label), sheet.styleOf('I13'));
+    sheet.set(`K${9 + i}`, text(v), sheet.styleOf('K13'));
+  });
 
   // ---- Line items ----
   // Same widths as the finished example: narrower Qty/Unit Price, wider Terms so "TERMS" fits.

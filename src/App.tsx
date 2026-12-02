@@ -31,6 +31,7 @@ import {
   type QuoteSheet,
   type Shipping,
   sheetDoc,
+  type PriceAdd,
 } from './engine/quote';
 import { saveCustomerId, savedCustomerId } from './format';
 
@@ -42,8 +43,8 @@ function blankDoc(): QuoteDoc {
     cqrNumber: '',
     customerId: '',
     customer: { name: '', company: '', street: '', cityStZip: '', phone: '', email: '' },
-    terms: { orderType: '', blanketLength: '', releaseQty: '', overages: '', leadTime: '', payment: 'TBD' },
-    shipping: { unit: '', qtyCase: '', qtyPallet: '', palletWeight: DEFAULT_PALLET_WEIGHT, freight: 'Not Included', currency: 'USD' },
+    terms: { orderType: '', blanketLength: '', releaseQty: '', overages: '', leadTime: '', payment: 'TBD', currency: 'USD' },
+    shipping: { unit: '', qtyCase: '', qtyPallet: '', palletWeight: DEFAULT_PALLET_WEIGHT, doubleStack: '', palletDims: '', freight: 'Not Included' },
     lines: [],
     comments: TOOLING_COMMENT,
     sales: { ...DEFAULT_SALES },
@@ -136,7 +137,13 @@ export function App() {
       if (!choice.include) return rest;
       // A rebuilt sheet keeps its shipping details; a new one starts from the CQR
       const shipping = existing?.shipping ?? shippingFor(cqr, cqr.options.find((o) => o.index === index));
-      const sheet: QuoteSheet = { option: index, lines: buildLines(cqr, [choice]), shipping, edited: false };
+      const sheet: QuoteSheet = {
+        option: index,
+        lines: buildLines(cqr, [choice]),
+        shipping,
+        edited: false,
+        priceAdd: existing?.priceAdd,
+      };
       return [...rest, sheet].sort((a, b) => a.option - b.option);
     });
   };
@@ -145,6 +152,8 @@ export function App() {
     setSheets((prev) => prev.map((s) => (s.option === option ? { ...s, lines, edited: true } : s)));
   const setSheetShipping = (option: number, shipping: Shipping) =>
     setSheets((prev) => prev.map((s) => (s.option === option ? { ...s, shipping } : s)));
+  const setSheetPriceAdd = (option: number, priceAdd: PriceAdd) =>
+    setSheets((prev) => prev.map((s) => (s.option === option ? { ...s, priceAdd } : s)));
 
   /** Clicking a piece with the highlighter: paint it, or clear it if it already has this colour. */
   const toggleHighlight = (option: number, key: string) =>
@@ -291,6 +300,8 @@ export function App() {
                     onRebuild={() => rebuildSheet(s.option)}
                     shipping={s.shipping}
                     onShipping={(sh) => setSheetShipping(s.option, sh)}
+                    priceAdd={s.priceAdd}
+                    onPriceAdd={(p) => setSheetPriceAdd(s.option, p)}
                   />
                 ))}
               </DetailsForm>

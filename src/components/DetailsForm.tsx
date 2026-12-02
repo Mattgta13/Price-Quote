@@ -77,6 +77,7 @@ export function DetailsForm({ doc, onChange, customerSource, children }: Props) 
         {text('terms', 'overages', 'Overages/underages')}
         {text('terms', 'leadTime', 'Initial lead time')}
         {text('terms', 'payment', 'Payment terms')}
+        {text('terms', 'currency', 'Currency')}
       </div>
       </section>
 

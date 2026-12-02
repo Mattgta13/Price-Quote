@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import JSZip from 'jszip';
 import { readWorkbook, type Sheet } from '../src/engine/xlsxRead';
 import { findCqrSheet, parseCqr, polyFilm, splitAddress } from '../src/engine/cqr';
-import { buildQuote, buildSheets, defaultChoice, orderTypeFor, sheetDoc, shippingFor, type OptionChoice, type QuoteLine } from '../src/engine/quote';
+import { addToPrice, doubleStackFrom, buildQuote, buildSheets, defaultChoice, orderTypeFor, sheetDoc, shippingFor, type OptionChoice, type QuoteLine } from '../src/engine/quote';
 import { fillTemplate } from '../src/engine/fill';
 import { splitAddr } from '../src/engine/cells';
 import { salesPersonFor } from '../src/engine/sales';
@@ -147,6 +147,23 @@ describe('CQR reader', () => {
   });
 });
 
+describe('double stack', () => {
+  it.each([
+    ['Can Double Stack', 'Yes'],
+    ['Double stackable', 'Yes'],
+    ['Stackable', 'Yes'],
+    ['Do not double stack', 'No'],
+    ['DO NOT DOUBLE-STACK', 'No'],
+    ["Don't stack", 'No'],
+    ['No double stacking', 'No'],
+    ['Single stack only', 'No'],
+    ['Not stackable', 'No'],
+    ['Cannot double stack', 'No'],
+    ['48" x 40" x 52"', ''],
+    ['', ''],
+  ])('%j → %j', (text, out) => expect(doubleStackFrom(text)).toBe(out));
+});
+
 describe('type of order', () => {
   const row = (price: number | null, terms: string): QuoteLine => ({ part: '', unit: '', desc: '', qty: 100, price, terms });
   it.each([
@@ -172,6 +189,31 @@ describe('type of order', () => {
     expect(sheetDoc(q, mixed).terms.orderType).toBe('Spot/Blanket');
     expect(sheetDoc({ ...q, terms: { ...q.terms, orderType: 'Contract' } }, mixed).terms.orderType).toBe('Contract');
     expect(sheetDoc(q, { ...sheet, lines: [] }, 'Blanket').terms.orderType).toBe('Blanket');
+  });
+});
+
+describe('add to price amount', () => {
+  it.each([
+    [3.85, { pct: 10, flat: null }, 4.24],
+    [3.85, { pct: null, flat: 0.25 }, 4.1],
+    [3.85, { pct: 10, flat: 0.25 }, 4.49],
+    [1200, { pct: 5, flat: null }, 1260],
+    [0.0525, { pct: 10, flat: null }, 0.0578],
+    [3.85, { pct: null, flat: null }, 3.85],
+    [3.85, { pct: -10, flat: null }, 3.47],
+    [1.15, { pct: 10, flat: null }, 1.27],
+    [2.05, { pct: 10, flat: null }, 2.26],
+  ])('%d with %j → %d', (price, add, out) => expect(addToPrice(price, add)).toBe(out));
+
+  it('raises every product price on that sheet only, keeping the base prices and tooling', async () => {
+    const cqr = await loadCqr();
+    const q = buildQuote(cqr, choose(cqr, [{ index: 3 }, { index: 4 }]));
+    const [s3, s4] = buildSheets(cqr, choose(cqr, [{ index: 3 }, { index: 4 }]));
+    const marked = sheetDoc(q, { ...s4, priceAdd: { pct: 10, flat: null } });
+    const prices = (lines: typeof s4.lines) => lines.filter((l) => l.price !== null).map((l) => l.price);
+    expect(prices(marked.lines)).toEqual([4.24, 2.26, 1.27, 1200]); // tooling unchanged
+    expect(prices(s4.lines)).toEqual([3.85, 2.05, 1.15, 1200]);
+    expect(prices(sheetDoc(q, s3).lines)).toEqual(prices(s3.lines));
   });
 });
 
@@ -264,8 +306,8 @@ describe('per-sheet shipping', () => {
   it('fills each sheet from its own option, with 600 lbs when no weight is listed', async () => {
     const cqr = await loadCqr();
     const sheets = buildSheets(cqr, choose(cqr, [{ index: 1 }, { index: 4 }]));
-    expect(sheets[0].shipping).toMatchObject({ unit: 'Pallet', qtyPallet: '650', palletWeight: '600 lbs', freight: 'Not Included', currency: 'USD' });
-    expect(sheets[1].shipping).toMatchObject({ qtyPallet: '400', palletWeight: '600 lbs' });
+    expect(sheets[0].shipping).toMatchObject({ unit: 'Pallet', qtyPallet: '650', palletWeight: '600 lbs', doubleStack: 'Yes', palletDims: '40" x 30" x 52"', freight: 'Not Included' });
+    expect(sheets[1].shipping).toMatchObject({ qtyPallet: '400', palletWeight: '600 lbs', doubleStack: '', palletDims: '48" x 40" x 52"' });
   });
 
   it('uses the weight from the CQR when there is one', async () => {
@@ -300,6 +342,13 @@ describe('template filler', () => {
     expect(val(sheet, 'F13')).toBe('6-8 Weeks');
     expect(val(sheet, 'K9')).toBe('Pallet');
     expect(val(sheet, 'K11')).toBe('400');
+    expect(val(sheet, 'I13')).toBe('Pallet Dims:');
+    expect(val(sheet, 'K13')).toBe('48" x 40" x 52"');
+    expect(val(sheet, 'I14')).toBe('Double Stack:');
+    expect(val(sheet, 'I15')).toBe('Freight Charge:');
+    expect(val(sheet, 'K15')).toBe('Not Included');
+    expect(val(sheet, 'D15')).toBe('Currency:');
+    expect(val(sheet, 'F15')).toBe('USD');
     expect(val(sheet, 'J16')).toBe('TERMS');
     expect(val(sheet, 'A17')).toBe('A350-04');
     expect(val(sheet, 'C20')).toBe('400/Pallet - Dims: 48" x 40" x 52"');

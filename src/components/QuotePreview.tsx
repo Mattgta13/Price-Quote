@@ -265,14 +265,16 @@ export function QuotePreview({ doc, widths, onWidths, head, onHead, highlights =
     ['Overages', t.overages],
     ['Lead time', t.leadTime],
     ['Payment', t.payment],
+    ['Currency', t.currency],
   ];
   const shipping: [string, string][] = [
     ['Shipping unit', s.unit],
     ['Qty / case', s.qtyCase],
     ['Qty / pallet', s.qtyPallet],
     ['Pallet weight', s.palletWeight],
+    ['Pallet dims', s.palletDims],
+    ['Double stack', s.doubleStack],
     ['Freight', s.freight],
-    ['Currency', s.currency],
   ];
   const kv = (id: string, rows: [string, string][]) => (
     <div className="qp-kv">

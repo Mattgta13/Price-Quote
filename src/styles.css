@@ -1023,3 +1023,40 @@ textarea:focus {
 .page.highlighting .qp-grip {
   display: none;
 }
+
+/* ---- Add to Price amount (per sheet) ---- */
+.price-add {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0 8px;
+}
+.price-add .label {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.price-add .unit-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.price-add .unit-box input {
+  width: 72px;
+}
+.price-add .unit-box span {
+  color: var(--muted);
+  font-weight: 600;
+}
+.price-add-hint {
+  margin: -2px 0 8px;
+}
+.lines .with-add {
+  font-size: 11px;
+  color: var(--blue);
+  white-space: nowrap;
+  padding: 1px 4px 0;
+}

@@ -51,14 +51,18 @@ export interface QuoteDoc {
     overages: string;
     leadTime: string;
     payment: string;
+    currency: string;
   };
   shipping: {
     unit: string;
     qtyCase: string;
     qtyPallet: string;
     palletWeight: string;
+    /** "Yes", "No", or '' when the CQR doesn't say */
+    doubleStack: string;
+    /** e.g. 48" x 40" x 52" */
+    palletDims: string;
     freight: string;
-    currency: string;
   };
   lines: QuoteLine[];
   comments: string;
@@ -67,6 +71,37 @@ export interface QuoteDoc {
 }
 
 export type Shipping = QuoteDoc['shipping'];
+
+/** "Add to Price amount": a percentage and/or a flat amount added to each unit price. */
+export interface PriceAdd {
+  pct: number | null;
+  flat: number | null;
+}
+
+const decimals = (n: number) => (String(n).split('.')[1] ?? '').length;
+
+/**
+ * A unit price with the add-on: price × (1 + pct/100) + flat. Rounded to cents, or to the base
+ * price's own precision (up to 4 places) for prices like $0.0525.
+ */
+export function addToPrice(price: number, add?: PriceAdd): number {
+  const pct = add?.pct ?? 0;
+  const flat = add?.flat ?? 0;
+  if (!pct && !flat) return price;
+  const places = Math.min(4, Math.max(2, decimals(price)));
+  const f = 10 ** places;
+  // toPrecision trims float noise first, so $1.265 rounds up to $1.27 rather than down from 1.26499…
+  return Math.round(Number(((price * (1 + pct / 100) + flat) * f).toPrecision(12))) / f;
+}
+
+/** One-time charges (tooling, print plate, samples), which the price add-on leaves alone. */
+export const isChargeLine = (l: QuoteLine) => /^(tooling|print plate|samples?)$/i.test(l.part.trim());
+
+/** Every priced product line with the add-on applied; charge lines keep their price. */
+export function applyPriceAdd(lines: QuoteLine[], add?: PriceAdd): QuoteLine[] {
+  if (!add?.pct && !add?.flat) return lines;
+  return lines.map((l) => (l.price === null || isChargeLine(l) ? l : { ...l, price: addToPrice(l.price, add) }));
+}
 
 /** Used when the CQR doesn't list a weight for the option. */
 export const DEFAULT_PALLET_WEIGHT = '600 lbs';
@@ -81,6 +116,8 @@ export interface QuoteSheet {
   edited: boolean;
   /** Highlighter marks: piece of the sheet (see QuotePreview data-hl keys) → colour */
   highlights?: Record<string, string>;
+  /** Added to every unit price on this sheet */
+  priceAdd?: PriceAdd;
 }
 
 export const emptyLine = (): QuoteLine => ({ part: '', unit: '', desc: '', qty: null, price: null, terms: '' });
@@ -183,6 +220,18 @@ export function buildLines(cqr: CqrData, choices: OptionChoice[]): QuoteLine[] {
 
 const withLbs = (v: string) => (/^\d[\d,.]*$/.test(v.trim()) ? `${v.trim()} lbs` : v.trim());
 
+/**
+ * "Can Double Stack" → Yes; "Do not double stack", "Single stack only", "Not stackable" → No;
+ * '' when the text says nothing about stacking.
+ */
+export function doubleStackFrom(text: string): string {
+  const t = text.replace(/[\s-]+/g, ' ').trim();
+  if (/\b(do ?n[o']?t|don't|no|not|cannot|can ?not|can't|never)\b.*\b(double )?stack/i.test(t)) return 'No';
+  if (/\b(single stack|non ?stackable|not stackable|unstackable)\b/i.test(t)) return 'No';
+  if (/\bdouble stack(able|ing|ed)?\b|\bstackable\b/i.test(t)) return 'Yes';
+  return '';
+}
+
 /** Shipping details for one option, from what the CQR knows about it. */
 export function shippingFor(cqr: CqrData, opt?: CqrOption): Shipping {
   const sh: Shipping = {
@@ -190,8 +239,9 @@ export function shippingFor(cqr: CqrData, opt?: CqrOption): Shipping {
     qtyCase: '',
     qtyPallet: '',
     palletWeight: DEFAULT_PALLET_WEIGHT,
+    doubleStack: '',
+    palletDims: '',
     freight: 'Not Included',
-    currency: 'USD',
   };
   if (!opt) return sh;
   if (opt.pieces) {
@@ -200,7 +250,15 @@ export function shippingFor(cqr: CqrData, opt?: CqrOption): Shipping {
     else sh.qtyCase = opt.pieces;
   }
   for (const e of opt.extra) {
+    const stack = doubleStackFrom(`${e.label} ${e.value}`);
+    if (stack) {
+      sh.doubleStack ||= stack;
+      continue;
+    }
     if (/WEIGHT|\bWT\b/i.test(e.label)) sh.palletWeight = withLbs(e.value);
+    // Dimensions in the notes are the pallet's on a palletized CQR (as on the "400/Pallet - Dims" line)
+    else if (!sh.palletDims && DIMS.test(e.value) && (cqr.palletized || /PALLET|DIM/i.test(e.label)))
+      sh.palletDims = e.value;
     else if (/PALLET/i.test(e.label) && !sh.qtyPallet) sh.qtyPallet = e.value;
   }
   return sh;
@@ -242,9 +300,14 @@ export function orderTypeFor(lines: QuoteLine[]): string {
  * The document one sheet prints: the shared details with that sheet's lines and shipping. An empty
  * Type of order means "automatic": it comes from the sheet's pricing, else the CQR's order type box.
  */
-export function sheetDoc(doc: QuoteDoc, sheet: Pick<QuoteSheet, 'lines' | 'shipping'>, cqrOrderType = ''): QuoteDoc {
+export function sheetDoc(
+  doc: QuoteDoc,
+  sheet: Pick<QuoteSheet, 'lines' | 'shipping' | 'priceAdd'>,
+  cqrOrderType = '',
+): QuoteDoc {
   const orderType = doc.terms.orderType.trim() || orderTypeFor(sheet.lines) || cqrOrderType;
-  return { ...doc, lines: sheet.lines, shipping: sheet.shipping, terms: { ...doc.terms, orderType } };
+  const lines = applyPriceAdd(sheet.lines, sheet.priceAdd);
+  return { ...doc, lines, shipping: sheet.shipping, terms: { ...doc.terms, orderType } };
 }
 
 export function defaultComments(cqr: CqrData): string {
@@ -277,6 +340,7 @@ export function buildQuote(cqr: CqrData, choices: OptionChoice[], customerId = '
       overages: cqr.overages,
       leadTime: cqr.leadTime,
       payment: 'TBD',
+      currency: 'USD',
     },
     shipping: shippingFor(cqr, cqr.options.find((o) => choices.some((c) => c.include && c.index === o.index))),
     lines: buildLines(cqr, choices),
