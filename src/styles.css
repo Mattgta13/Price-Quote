@@ -69,7 +69,7 @@ select {
 .panes {
   flex: 1;
   display: grid;
-  grid-template-columns: var(--form-w, 460px) 9px minmax(0, 1fr);
+  grid-template-columns: var(--form-w, 460px) 12px minmax(0, 1fr);
   min-height: 0;
 }
 
@@ -921,12 +921,34 @@ textarea:focus {
   content: '';
   position: absolute;
   top: 50%;
-  left: -2px;
-  width: 7px;
+  left: 50%;
+  width: 10px;
   height: 40px;
-  margin-top: -20px;
-  border-radius: 4px;
+  margin: -20px 0 0 -5px;
+  border-radius: 5px;
   background: #9aa6b6;
+  transition: background 0.15s;
+}
+/* Three short lines stacked on the handle: a grab cue */
+.col-resizer .grip::before {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  left: 50%;
+  width: 6px;
+  height: 1.5px;
+  margin: -0.75px 0 0 -3px;
+  border-radius: 1px;
+  background: #fff;
+  box-shadow:
+    0 -4.5px 0 #fff,
+    0 4.5px 0 #fff;
+}
+.col-resizer:hover .grip::after,
+.col-resizer.active .grip::after,
+.col-resizer:focus-visible .grip::after {
+  background: var(--blue);
 }
 .col-resizer:hover .grip,
 .col-resizer.active .grip,
