@@ -269,8 +269,8 @@ export function QuotePreview({ doc, widths, onWidths, head, onHead, highlights =
   ];
   const shipping: [string, string][] = [
     ['Shipping unit', s.unit],
-    ['Qty / case', s.qtyCase],
-    ['Qty / pallet', s.qtyPallet],
+    ['Quantity / Case', s.qtyCase],
+    ['Quantity / Pallet', s.qtyPallet],
     ['Pallet weight', s.palletWeight],
     ['Pallet dims', s.palletDims],
     ['Double stack', s.doubleStack],

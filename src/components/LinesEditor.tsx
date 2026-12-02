@@ -16,8 +16,8 @@ interface Props {
 
 const SHIPPING_FIELDS: [keyof Shipping, string][] = [
   ['unit', 'Shipping unit'],
-  ['qtyCase', 'Quantity/case'],
-  ['qtyPallet', 'Quantity/pallet'],
+  ['qtyCase', 'Quantity / Case'],
+  ['qtyPallet', 'Quantity / Pallet'],
   ['palletWeight', 'Pallet weight'],
   ['palletDims', 'Pallet dims'],
   ['doubleStack', 'Double stack'],

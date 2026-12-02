@@ -166,8 +166,8 @@ export async function fillTemplate(template: ArrayBuffer | Uint8Array, q: QuoteD
   const s = q.shipping;
   const ship: [string, string][] = [
     ['Shipping Unit:', s.unit],
-    ['Quantity/Case:', s.qtyCase],
-    ['Quantity/Pallet:', s.qtyPallet],
+    ['Quantity / Case:', s.qtyCase],
+    ['Quantity / Pallet:', s.qtyPallet],
     ['Pallet Weight:', s.palletWeight],
     ['Pallet Dims:', s.palletDims],
     ['Double Stack:', s.doubleStack],
