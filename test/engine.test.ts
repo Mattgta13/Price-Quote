@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import JSZip from 'jszip';
 import { readWorkbook, type Sheet } from '../src/engine/xlsxRead';
 import { findCqrSheet, parseCqr, splitAddress } from '../src/engine/cqr';
-import { buildQuote, defaultChoice, palletWeight, type OptionChoice } from '../src/engine/quote';
+import { buildQuote, buildSheets, defaultChoice, palletWeight, type OptionChoice } from '../src/engine/quote';
 import { fillTemplate } from '../src/engine/fill';
 import { splitAddr } from '../src/engine/cells';
 
@@ -135,6 +135,18 @@ describe('quote builder', () => {
     expect(q.lines[0].part).toBe('115-SS-A35002');
     expect(q.lines.filter((l) => l.part === 'A350-04')).toHaveLength(1);
     expect(q.lines.filter((l) => l.part === 'Tooling')).toHaveLength(2);
+  });
+});
+
+describe('quote sheets', () => {
+  it('makes one sheet per chosen option, each with only its own lines', async () => {
+    const cqr = await loadCqr();
+    const sheets = buildSheets(cqr, choose(cqr, [{ index: 4 }, { index: 1 }]));
+    expect(sheets.map((s) => s.option)).toEqual([1, 4]);
+    expect(sheets[1].lines[0].part).toBe('A350-04');
+    expect(sheets[1].lines.some((l) => l.part === 'Tooling')).toBe(true);
+    expect(sheets[0].lines.some((l) => l.part === 'A350-04')).toBe(false);
+    expect(sheets.every((s) => !s.edited)).toBe(true);
   });
 });
 

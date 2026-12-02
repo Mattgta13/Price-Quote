@@ -1,12 +1,11 @@
 import type { ReactNode } from 'react';
-import { LINE_ROWS, emptyLine, usedLines, type QuoteDoc, type QuoteLine } from '../engine/quote';
-import { parseNum } from '../format';
+import type { QuoteDoc } from '../engine/quote';
 
 interface Props {
   doc: QuoteDoc;
   onChange: (doc: QuoteDoc) => void;
-  onLinesEdited: () => void;
-  onRebuildLines: () => void;
+  /** The per-sheet line item editors, shown between Shipping details and Comments */
+  children?: ReactNode;
   /** "Distributor" or "User": which side of the CQR filled the customer box */
   customerSource?: string;
 }
@@ -20,7 +19,7 @@ function Field({ label, children, wide }: { label: string; children: ReactNode; 
   );
 }
 
-export function DetailsForm({ doc, onChange, onLinesEdited, onRebuildLines, customerSource }: Props) {
+export function DetailsForm({ doc, onChange, customerSource, children }: Props) {
   const text = <S extends 'customer' | 'terms' | 'shipping'>(section: S, key: keyof QuoteDoc[S], label: string) => (
     <Field label={label}>
       <input
@@ -29,23 +28,6 @@ export function DetailsForm({ doc, onChange, onLinesEdited, onRebuildLines, cust
       />
     </Field>
   );
-
-  const setLine = (i: number, patch: Partial<QuoteLine>) => {
-    const lines = doc.lines.map((l, j) => (j === i ? { ...l, ...patch } : l));
-    onChange({ ...doc, lines });
-    onLinesEdited();
-  };
-  const insertLine = (i: number) => {
-    const lines = [...doc.lines];
-    lines.splice(i, 0, emptyLine());
-    onChange({ ...doc, lines });
-    onLinesEdited();
-  };
-  const removeLine = (i: number) => {
-    onChange({ ...doc, lines: doc.lines.filter((_, j) => j !== i) });
-    onLinesEdited();
-  };
-  const used = usedLines(doc.lines).length;
 
   return (
     <div className="details">
@@ -110,66 +92,7 @@ export function DetailsForm({ doc, onChange, onLinesEdited, onRebuildLines, cust
       </div>
       </section>
 
-      <section className="box">
-      <div className="lines-head">
-        <h3>
-          Line items <span className={used > LINE_ROWS ? 'over' : 'count'}>{used} of {LINE_ROWS} rows</span>
-        </h3>
-        <button type="button" className="link" onClick={onRebuildLines}>
-          Rebuild from options
-        </button>
-      </div>
-      <div className="lines-wrap">
-        <table className="lines">
-          <thead>
-            <tr>
-              <th>Part #</th>
-              <th>Unit</th>
-              <th>Description</th>
-              <th>Qty</th>
-              <th>Unit price</th>
-              <th>Terms</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {doc.lines.map((l, i) => (
-              <tr key={i} className={i >= LINE_ROWS ? 'overflow' : ''}>
-                <td>
-                  <input value={l.part} onChange={(e) => setLine(i, { part: e.target.value })} />
-                </td>
-                <td>
-                  <input value={l.unit} onChange={(e) => setLine(i, { unit: e.target.value })} />
-                </td>
-                <td>
-                  <input value={l.desc} onChange={(e) => setLine(i, { desc: e.target.value })} />
-                </td>
-                <td>
-                  <NumInput value={l.qty} onChange={(n) => setLine(i, { qty: n })} />
-                </td>
-                <td>
-                  <NumInput value={l.price} onChange={(n) => setLine(i, { price: n })} />
-                </td>
-                <td>
-                  <input value={l.terms} onChange={(e) => setLine(i, { terms: e.target.value })} />
-                </td>
-                <td className="row-btns">
-                  <button type="button" title="Insert a row above" onClick={() => insertLine(i)}>
-                    +
-                  </button>
-                  <button type="button" title="Delete this row" onClick={() => removeLine(i)}>
-                    ×
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <button type="button" className="link" onClick={() => insertLine(doc.lines.length)}>
-        + Add row
-      </button>
-      </section>
+      {children}
 
       <section className="box">
       <h3>Terms of sale and other comments</h3>
@@ -181,22 +104,5 @@ export function DetailsForm({ doc, onChange, onLinesEdited, onRebuildLines, cust
       />
       </section>
     </div>
-  );
-}
-
-/** Number box that keeps what you type (e.g. "3." mid-entry) until it parses. */
-function NumInput({ value, onChange }: { value: number | null; onChange: (n: number | null) => void }) {
-  return (
-    <input
-      inputMode="decimal"
-      className="num"
-      defaultValue={value ?? ''}
-      key={value ?? 'empty'}
-      onBlur={(e) => {
-        const n = parseNum(e.target.value);
-        if (n !== value) onChange(n);
-      }}
-      onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-    />
   );
 }

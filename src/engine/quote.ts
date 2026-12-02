@@ -63,6 +63,15 @@ export interface QuoteDoc {
   comments: string;
 }
 
+/** One printed quote sheet: the line items for a single CQR option. */
+export interface QuoteSheet {
+  /** The CQR option (1-6) this sheet quotes */
+  option: number;
+  lines: QuoteLine[];
+  /** True once the user has changed the lines by hand */
+  edited: boolean;
+}
+
 export const emptyLine = (): QuoteLine => ({ part: '', unit: '', desc: '', qty: null, price: null, terms: '' });
 
 export const isBlankLine = (l: QuoteLine) =>
@@ -161,6 +170,14 @@ export function buildLines(cqr: CqrData, choices: OptionChoice[]): QuoteLine[] {
   return lines;
 }
 
+/** One sheet per included option, in option order. */
+export function buildSheets(cqr: CqrData, choices: OptionChoice[]): QuoteSheet[] {
+  return choices
+    .filter((c) => c.include)
+    .sort((a, b) => a.index - b.index)
+    .map((c) => ({ option: c.index, lines: buildLines(cqr, [c]), edited: false }));
+}
+
 export function defaultComments(cqr: CqrData): string {
   const parts = [TOOLING_COMMENT];
   if (cqr.orderType === 'Blanket') parts.push(BLANKET_COMMENT);
@@ -226,9 +243,10 @@ export function lineTotal(l: QuoteLine): number | null {
   return Math.round(l.price * (l.qty ?? 0) * 100) / 100;
 }
 
-export function quoteFileName(q: QuoteDoc, ext: string): string {
+/** e.g. "Sample Packaging Co A350 A350-04 Quote 12-1-26.xlsx"; `label` names one sheet's part. */
+export function quoteFileName(q: QuoteDoc, ext: string, label = ''): string {
   const [y, m, d] = q.date.split('-').map(Number);
   const date = y ? `${m}-${d}-${String(y).slice(2)}` : '';
-  const name = [q.customer.company, q.cqrNumber, 'Quote', date].filter(Boolean).join(' ');
+  const name = [q.customer.company, q.cqrNumber, label, 'Quote', date].filter(Boolean).join(' ');
   return `${name.replace(/[\\/:*?"<>|]+/g, '-')}.${ext}`;
 }

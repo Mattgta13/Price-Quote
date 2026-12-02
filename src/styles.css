@@ -462,6 +462,40 @@ textarea:focus {
   font-size: 12.5px;
 }
 
+/* ---- One quote sheet per option ---- */
+.sheet + .sheet {
+  margin-top: 8px;
+}
+.sheet-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 16px 0;
+}
+.sheet-bar .sheet-name {
+  font-weight: 700;
+  color: var(--blue);
+}
+.sheet-bar .grow {
+  flex: 1;
+}
+.sheet-bar .over {
+  font-size: 12.5px;
+}
+.sheet-bar button {
+  border: 1px solid #b8c3d1;
+  background: #fff;
+  border-radius: 6px;
+  padding: 4px 11px;
+  font-weight: 600;
+  font-size: 13px;
+}
+.sheet-bar button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
 .preview-outer {
   position: relative;
   padding: 16px;
@@ -801,6 +835,8 @@ textarea:focus {
   .left,
   .col-resizer,
   .toolbar,
+  .sheet-bar,
+  .sheet.print-skip,
   .qp-grip {
     display: none !important;
   }
@@ -811,6 +847,13 @@ textarea:focus {
   .preview-scale {
     transform: none !important;
     width: auto !important;
+  }
+  .sheet + .sheet {
+    margin-top: 0;
+  }
+  /* Each sheet starts a new page when printing them all */
+  .sheets:not(.print-one) .sheet + .sheet .page {
+    break-before: page;
   }
   .page {
     width: 8.5in;

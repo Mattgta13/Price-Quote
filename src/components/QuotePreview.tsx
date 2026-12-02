@@ -1,6 +1,6 @@
 // On-screen and printable copy of the quote in the "framed form" layout (design concept 6E).
 // Print / Save as PDF prints exactly this page.
-import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
 import logoUrl from '../assets/ade-logo.jpeg';
 import { isoToUs } from '../engine/cells';
 import { LINE_ROWS, lineTotal, usedLines, type QuoteDoc } from '../engine/quote';
@@ -9,7 +9,7 @@ import { money, qty } from '../format';
 const PAGE_W = 816; // 8.5in at 96dpi
 
 // Line-item column widths in px, left to right. null = Description, which takes what's left.
-type Widths = (number | null)[];
+export type Widths = (number | null)[];
 const DEFAULT_WIDTHS: Widths = [100, 40, null, 48, 70, 50, 90];
 const MIN_COL = 24;
 const MIN_DESC = 120;
@@ -33,12 +33,27 @@ function saveWidths(w: Widths) {
   }
 }
 
-export function QuotePreview({ doc }: { doc: QuoteDoc }) {
+/** Line-item column widths shared by every sheet, remembered in this browser. */
+export function useColumnWidths(): [Widths, (w: Widths, save?: boolean) => void] {
+  const [widths, setWidths] = useState<Widths>(loadWidths);
+  const set = useCallback((w: Widths, save = false) => {
+    setWidths(w);
+    if (save) saveWidths(w);
+  }, []);
+  return [widths, set];
+}
+
+interface Props {
+  doc: QuoteDoc;
+  widths: Widths;
+  onWidths: (w: Widths, save?: boolean) => void;
+}
+
+export function QuotePreview({ doc, widths, onWidths }: Props) {
   const outer = useRef<HTMLDivElement>(null);
   const page = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
   const [height, setHeight] = useState(1056);
-  const [widths, setWidths] = useState<Widths>(loadWidths);
   const [dragging, setDragging] = useState<number | null>(null);
   const table = useRef<HTMLTableElement>(null);
 
@@ -81,23 +96,20 @@ export function QuotePreview({ doc }: { doc: QuoteDoc }) {
       const next = [...start];
       next[col] = Math.round(base + sign * dx);
       latest = next;
-      setWidths(next);
+      onWidths(next);
     };
     const up = () => {
       grip.removeEventListener('pointermove', move);
       grip.removeEventListener('pointerup', up);
       grip.removeEventListener('pointercancel', up);
       setDragging(null);
-      saveWidths(latest);
+      onWidths(latest, true);
     };
     grip.addEventListener('pointermove', move);
     grip.addEventListener('pointerup', up);
     grip.addEventListener('pointercancel', up);
   };
-  const resetWidths = () => {
-    setWidths(DEFAULT_WIDTHS);
-    saveWidths(DEFAULT_WIDTHS);
-  };
+  const resetWidths = () => onWidths(DEFAULT_WIDTHS, true);
   const grip = (i: number) => (
     <div
       className={`qp-grip ${dragging === i ? 'active' : ''}`}

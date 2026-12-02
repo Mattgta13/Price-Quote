@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState, type CSSProperties } from 'react';
+import JSZip from 'jszip';
 import templateUrl from './assets/quote-template.xlsx?url';
 import sampleUrl from '../test/fixtures/cqr-sample.xlsx?url';
 import { ColumnResizer, useFormWidth } from './components/ColumnResizer';
 import { DropZone } from './components/DropZone';
 import { OptionCards } from './components/OptionCards';
 import { DetailsForm } from './components/DetailsForm';
-import { QuotePreview } from './components/QuotePreview';
+import { LinesEditor } from './components/LinesEditor';
+import { QuotePreview, useColumnWidths } from './components/QuotePreview';
 import { readWorkbook } from './engine/xlsxRead';
 import { findCqrSheet, hasPrices, parseCqr, type CqrData } from './engine/cqr';
 import { fillTemplate } from './engine/fill';
@@ -16,11 +18,14 @@ import {
   TOOLING_COMMENT,
   buildLines,
   buildQuote,
+  buildSheets,
   defaultChoice,
   quoteFileName,
   usedLines,
   type OptionChoice,
   type QuoteDoc,
+  type QuoteLine,
+  type QuoteSheet,
 } from './engine/quote';
 import { saveCustomerId, savedCustomerId } from './format';
 
@@ -39,17 +44,29 @@ function blankDoc(): QuoteDoc {
   };
 }
 
+const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+function saveBlob(blob: Blob, name: string) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
 export function App() {
   const [fileName, setFileName] = useState<string | null>(null);
   const [cqr, setCqr] = useState<CqrData | null>(null);
   const [choices, setChoices] = useState<OptionChoice[]>([]);
   const [doc, setDoc] = useState<QuoteDoc>(blankDoc);
-  const [linesEdited, setLinesEdited] = useState(false);
+  /** One quote sheet per included option; everything else on the sheet comes from `doc`. */
+  const [sheets, setSheets] = useState<QuoteSheet[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   /** Only matters on narrow screens, where edit and preview take turns. */
   const [view, setView] = useState<'edit' | 'preview'>('edit');
   const [formWidth, setFormWidth, resetFormWidth] = useFormWidth();
+  const [colWidths, setColWidths] = useColumnWidths();
 
   const load = useCallback(async (name: string, data: ArrayBuffer) => {
     setError(null);
@@ -60,7 +77,7 @@ export function App() {
       setCqr(parsed);
       setChoices(initial);
       setDoc(buildQuote(parsed, initial, savedCustomerId(parsed.customer.company)));
-      setLinesEdited(false);
+      setSheets(buildSheets(parsed, initial));
       setFileName(name);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -86,20 +103,45 @@ export function App() {
     };
   });
 
+  const optionLabel = (option: number) => {
+    const c = choices.find((x) => x.index === option);
+    return [`Option ${option}`, c?.part].filter(Boolean).join(' · ');
+  };
+  /** Part number for file names, falling back to "Option N" */
+  const sheetLabel = (option: number) => choices.find((x) => x.index === option)?.part || `Option ${option}`;
+
+  /** Changing an option only rebuilds (or adds / removes) that option's sheet. */
   const changeChoice = (index: number, patch: Partial<OptionChoice>) => {
     if (!cqr) return;
-    if (linesEdited && !confirm('Changing options rebuilds the line items and replaces your edits to them. Continue?')) return;
     const next = choices.map((c) => (c.index === index ? { ...c, ...patch } : c));
+    const choice = next.find((c) => c.index === index)!;
+    const existing = sheets.find((s) => s.option === index);
+    if (existing?.edited) {
+      const msg = choice.include
+        ? `This rebuilds the line items on the ${optionLabel(index)} sheet and replaces your edits to them. Continue?`
+        : `This removes the ${optionLabel(index)} sheet and your edits to its line items. Continue?`;
+      if (!confirm(msg)) return;
+    }
     setChoices(next);
-    setDoc((d) => ({ ...d, lines: buildLines(cqr, next) }));
-    setLinesEdited(false);
+    setSheets((prev) => {
+      const rest = prev.filter((s) => s.option !== index);
+      if (!choice.include) return rest;
+      const sheet: QuoteSheet = { option: index, lines: buildLines(cqr, [choice]), edited: false };
+      return [...rest, sheet].sort((a, b) => a.option - b.option);
+    });
   };
 
-  const rebuildLines = () => {
-    if (!cqr) return;
-    if (linesEdited && !confirm('Replace your line item edits with fresh lines from the options?')) return;
-    setDoc((d) => ({ ...d, lines: buildLines(cqr, choices) }));
-    setLinesEdited(false);
+  const setSheetLines = (option: number, lines: QuoteLine[]) =>
+    setSheets((prev) => prev.map((s) => (s.option === option ? { ...s, lines, edited: true } : s)));
+
+  const rebuildSheet = (option: number) => {
+    const choice = choices.find((c) => c.index === option);
+    const sheet = sheets.find((s) => s.option === option);
+    if (!cqr || !choice) return;
+    if (sheet?.edited && !confirm('Replace your line item edits on this sheet with fresh lines from the option?')) return;
+    setSheets((prev) =>
+      prev.map((s) => (s.option === option ? { ...s, lines: buildLines(cqr, [choice]), edited: false } : s)),
+    );
   };
 
   const changeDoc = (next: QuoteDoc) => {
@@ -107,21 +149,19 @@ export function App() {
     setDoc(next);
   };
 
-  const used = usedLines(doc.lines).length;
-  const tooLong = used > LINE_ROWS;
+  const tooLong = (s: QuoteSheet) => usedLines(s.lines).length > LINE_ROWS;
+  const anyTooLong = sheets.some(tooLong);
 
-  const downloadExcel = async () => {
+  const excelBytes = async (sheet: QuoteSheet) => {
+    const template = await (await fetch(templateUrl)).arrayBuffer();
+    return fillTemplate(template, { ...doc, lines: sheet.lines });
+  };
+
+  const run = async (job: () => Promise<void>) => {
     setBusy(true);
     setError(null);
     try {
-      const template = await (await fetch(templateUrl)).arrayBuffer();
-      const bytes = await fillTemplate(template, doc);
-      const blob = new Blob([bytes as BlobPart], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = quoteFileName(doc, 'xlsx');
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      await job();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -129,11 +169,35 @@ export function App() {
     }
   };
 
-  const print = () => {
+  const downloadOne = (sheet: QuoteSheet) =>
+    run(async () =>
+      saveBlob(new Blob([(await excelBytes(sheet)) as BlobPart], { type: XLSX_TYPE }), quoteFileName(doc, 'xlsx', sheetLabel(sheet.option))),
+    );
+
+  /** Every sheet's Excel file, zipped (or just the file when there's only one sheet). */
+  const downloadAll = () => {
+    if (sheets.length === 1) return downloadOne(sheets[0]);
+    return run(async () => {
+      const zip = new JSZip();
+      for (const s of sheets) zip.file(quoteFileName(doc, 'xlsx', sheetLabel(s.option)), await excelBytes(s));
+      saveBlob(await zip.generateAsync({ type: 'blob' }), quoteFileName(doc, 'zip'));
+    });
+  };
+
+  /** Print one sheet (by option) or all of them as one multi-page document. */
+  const print = (option?: number) => {
+    const els = [...document.querySelectorAll<HTMLElement>('.sheet')];
+    const wrap = document.querySelector('.sheets');
+    if (option !== undefined) {
+      els.forEach((el) => el.classList.toggle('print-skip', el.dataset.option !== String(option)));
+      wrap?.classList.add('print-one');
+    }
     const title = document.title;
-    document.title = quoteFileName(doc, 'pdf').replace(/\.pdf$/, '');
+    document.title = quoteFileName(doc, 'pdf', option !== undefined ? sheetLabel(option) : '').replace(/\.pdf$/, '');
     window.print();
     document.title = title;
+    els.forEach((el) => el.classList.remove('print-skip'));
+    wrap?.classList.remove('print-one');
   };
 
   return (
@@ -170,7 +234,7 @@ export function App() {
               <h2>
                 <span className="n">2</span> Options to quote
               </h2>
-              <p className="hint">Tick the CQR option columns to put on the quote and pick the pricing for each.</p>
+              <p className="hint">Tick the CQR option columns to quote. Each ticked option gets its own quote sheet.</p>
               <OptionCards cqr={cqr} choices={choices} onChange={changeChoice} />
             </div>
           )}
@@ -180,13 +244,18 @@ export function App() {
               <h2>
                 <span className="n">3</span> Quote details
               </h2>
-              <DetailsForm
-                doc={doc}
-                onChange={changeDoc}
-                onLinesEdited={() => setLinesEdited(true)}
-                onRebuildLines={rebuildLines}
-                customerSource={cqr.customerSource}
-              />
+              <p className="hint">These details go on every sheet. Line items are per sheet.</p>
+              <DetailsForm doc={doc} onChange={changeDoc} customerSource={cqr.customerSource}>
+                {sheets.map((s) => (
+                  <LinesEditor
+                    key={s.option}
+                    title={optionLabel(s.option)}
+                    lines={s.lines}
+                    onChange={(lines) => setSheetLines(s.option, lines)}
+                    onRebuild={() => rebuildSheet(s.option)}
+                  />
+                ))}
+              </DetailsForm>
             </div>
           )}
         </section>
@@ -195,20 +264,45 @@ export function App() {
 
         <section className="right">
           <div className="toolbar">
-            <button type="button" className="primary" disabled={!cqr || tooLong || busy} onClick={downloadExcel}>
-              {busy ? 'Building…' : 'Download Excel'}
+            <button type="button" className="primary" disabled={!sheets.length || anyTooLong || busy} onClick={downloadAll}>
+              {busy ? 'Building…' : sheets.length > 1 ? `Download all Excel (${sheets.length}, .zip)` : 'Download Excel'}
             </button>
-            <button type="button" disabled={!cqr} onClick={print}>
-              Print / Save as PDF
+            <button type="button" disabled={!sheets.length} onClick={() => print()}>
+              {sheets.length > 1 ? `Print / Save all as PDF (${sheets.length})` : 'Print / Save as PDF'}
             </button>
-            {tooLong && (
-              <span className="over">
-                {used} line rows: the template holds {LINE_ROWS}. Remove rows or untick an option.
-              </span>
+            {anyTooLong && (
+              <span className="over">A sheet has more than {LINE_ROWS} line rows: the Excel template holds {LINE_ROWS}.</span>
             )}
-            {cqr && !tooLong && <span className="file-out">{quoteFileName(doc, 'xlsx')}</span>}
+            {cqr && !sheets.length && <span className="file-out">Tick an option to make a quote sheet.</span>}
           </div>
-          <QuotePreview doc={doc} />
+
+          <div className="sheets">
+            {sheets.length ? (
+              sheets.map((s) => (
+                <div className="sheet" key={s.option} data-option={s.option}>
+                  <div className="sheet-bar">
+                    <span className="sheet-name">{optionLabel(s.option)}</span>
+                    <span className="file-out">{quoteFileName(doc, 'xlsx', sheetLabel(s.option))}</span>
+                    {tooLong(s) && (
+                      <span className="over">
+                        {usedLines(s.lines).length} rows: the template holds {LINE_ROWS}
+                      </span>
+                    )}
+                    <span className="grow" />
+                    <button type="button" onClick={() => print(s.option)}>
+                      Print / PDF
+                    </button>
+                    <button type="button" disabled={tooLong(s) || busy} onClick={() => downloadOne(s)}>
+                      Excel
+                    </button>
+                  </div>
+                  <QuotePreview doc={{ ...doc, lines: s.lines }} widths={colWidths} onWidths={setColWidths} />
+                </div>
+              ))
+            ) : (
+              <QuotePreview doc={{ ...doc, lines: [] }} widths={colWidths} onWidths={setColWidths} />
+            )}
+          </div>
         </section>
       </main>
     </div>
