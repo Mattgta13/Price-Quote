@@ -127,7 +127,7 @@ export function App() {
     if (how === 'drop') {
       // Outlook, Apple Mail and webmail often hand over a link or a "file to come" instead of the file
       setError(
-        "Your email app didn't hand the file to the browser. Drag the attachment to your desktop first and drop it from there, or click the box above to choose it.",
+        "Your email app didn't hand the file to the browser (Outlook only passes a link). In Outlook, click the attachment's ⌄ menu and choose Download, then click the box above: it opens your Downloads folder. Or drag the attachment to your desktop first and drop it from there.",
       );
       return true;
     }
