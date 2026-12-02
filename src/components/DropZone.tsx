@@ -3,10 +3,9 @@ import { useRef, useState } from 'react';
 interface Props {
   fileName: string | null;
   onFile: (file: File) => void;
-  onSample: () => void;
 }
 
-export function DropZone({ fileName, onFile, onSample }: Props) {
+export function DropZone({ fileName, onFile }: Props) {
   const input = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
 
@@ -49,16 +48,6 @@ export function DropZone({ fileName, onFile, onSample }: Props) {
         <>
           <div className="drop-title">Drop the CQR spreadsheet here</div>
           <div className="drop-hint">or click to choose a file (.xlsx)</div>
-          <button
-            type="button"
-            className="link"
-            onClick={(e) => {
-              e.stopPropagation();
-              onSample();
-            }}
-          >
-            Try the sample CQR
-          </button>
         </>
       )}
     </div>

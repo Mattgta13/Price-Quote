@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState, type CSSProperties } from 'react';
 import JSZip from 'jszip';
 import templateUrl from './assets/quote-template.xlsx?url';
-import sampleUrl from '../test/fixtures/cqr-sample.xlsx?url';
 import { ColumnResizer, useFormWidth } from './components/ColumnResizer';
 import { DropZone } from './components/DropZone';
 import { OptionCards } from './components/OptionCards';
@@ -85,7 +84,6 @@ export function App() {
   }, []);
 
   const onFile = async (f: File) => load(f.name, await f.arrayBuffer());
-  const onSample = async () => load('Sample CQR (A350).xlsx', await (await fetch(sampleUrl)).arrayBuffer());
 
   // Let the whole window accept a dropped file
   useEffect(() => {
@@ -220,7 +218,7 @@ export function App() {
             <h2>
               <span className="n">1</span> CQR spreadsheet
             </h2>
-            <DropZone fileName={fileName} onFile={onFile} onSample={onSample} />
+            <DropZone fileName={fileName} onFile={onFile} />
             {error && <div className="error">{error}</div>}
             {cqr?.warnings.map((w) => (
               <div key={w} className="warn">

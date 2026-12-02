@@ -46,7 +46,6 @@ export function DetailsForm({ doc, onChange, customerSource, children }: Props) 
         <Field label="Customer ID">
           <input
             value={doc.customerId}
-            placeholder="e.g. Portland Pkg"
             onChange={(e) => onChange({ ...doc, customerId: e.target.value })}
           />
         </Field>
