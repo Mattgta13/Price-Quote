@@ -1,6 +1,6 @@
 // On-screen and printable copy of the quote in the "framed form" layout (design concept 6E).
 // Print / Save as PDF prints exactly this page.
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
 import logoUrl from '../assets/ade-logo.jpeg';
 import { isoToUs } from '../engine/cells';
 import { LINE_ROWS, lineTotal, usedLines, type QuoteDoc } from '../engine/quote';
@@ -8,11 +8,39 @@ import { money, qty } from '../format';
 
 const PAGE_W = 816; // 8.5in at 96dpi
 
+// Line-item column widths in px, left to right. null = Description, which takes what's left.
+type Widths = (number | null)[];
+const DEFAULT_WIDTHS: Widths = [100, 40, null, 48, 70, 50, 90];
+const MIN_COL = 24;
+const MIN_DESC = 120;
+const WIDTHS_KEY = 'price-quote.lineColumnWidths';
+
+function loadWidths(): Widths {
+  try {
+    const w = JSON.parse(localStorage.getItem(WIDTHS_KEY) ?? 'null');
+    if (Array.isArray(w) && w.length === DEFAULT_WIDTHS.length && w[2] === null) return w;
+  } catch {
+    /* fall through to defaults */
+  }
+  return DEFAULT_WIDTHS;
+}
+
+function saveWidths(w: Widths) {
+  try {
+    localStorage.setItem(WIDTHS_KEY, JSON.stringify(w));
+  } catch {
+    /* storage unavailable: widths just won't be remembered */
+  }
+}
+
 export function QuotePreview({ doc }: { doc: QuoteDoc }) {
   const outer = useRef<HTMLDivElement>(null);
   const page = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
   const [height, setHeight] = useState(1056);
+  const [widths, setWidths] = useState<Widths>(loadWidths);
+  const [dragging, setDragging] = useState<number | null>(null);
+  const table = useRef<HTMLTableElement>(null);
 
   useLayoutEffect(() => {
     const el = outer.current;
@@ -25,6 +53,59 @@ export function QuotePreview({ doc }: { doc: QuoteDoc }) {
     if (page.current) ro.observe(page.current);
     return () => ro.disconnect();
   }, []);
+
+  /**
+   * Drag the border between column i and i+1. Like a spreadsheet, only one column changes size:
+   * left of Description it's the column on the border's left, right of Description the one on
+   * its right. Description gives or takes the difference, so the table width never changes.
+   */
+  const startDrag = (i: number) => (e: PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const grip = e.currentTarget;
+    grip.setPointerCapture(e.pointerId);
+    const start = [...widths];
+    const descIdx = start.indexOf(null);
+    const fixed = start.reduce<number>((a, w) => a + (w ?? 0), 0);
+    const desc = (table.current?.offsetWidth ?? PAGE_W) - fixed;
+    const x0 = e.clientX;
+    const col = i < descIdx ? i : i + 1;
+    const sign = i < descIdx ? 1 : -1;
+    const base = start[col] ?? 0;
+    // Column grows by sign*dx and Description shrinks by the same
+    const lo = sign > 0 ? MIN_COL - base : -(desc - MIN_DESC);
+    const hi = sign > 0 ? desc - MIN_DESC : base - MIN_COL;
+    let latest = start;
+    setDragging(i);
+    const move = (ev: globalThis.PointerEvent) => {
+      const dx = Math.min(hi, Math.max(lo, (ev.clientX - x0) / scale));
+      const next = [...start];
+      next[col] = Math.round(base + sign * dx);
+      latest = next;
+      setWidths(next);
+    };
+    const up = () => {
+      grip.removeEventListener('pointermove', move);
+      grip.removeEventListener('pointerup', up);
+      grip.removeEventListener('pointercancel', up);
+      setDragging(null);
+      saveWidths(latest);
+    };
+    grip.addEventListener('pointermove', move);
+    grip.addEventListener('pointerup', up);
+    grip.addEventListener('pointercancel', up);
+  };
+  const resetWidths = () => {
+    setWidths(DEFAULT_WIDTHS);
+    saveWidths(DEFAULT_WIDTHS);
+  };
+  const grip = (i: number) => (
+    <div
+      className={`qp-grip ${dragging === i ? 'active' : ''}`}
+      title="Drag to resize · double-click to reset all columns"
+      onPointerDown={startDrag(i)}
+      onDoubleClick={resetWidths}
+    />
+  );
 
   const lines = usedLines(doc.lines);
   const c = doc.customer;
@@ -111,24 +192,20 @@ export function QuotePreview({ doc }: { doc: QuoteDoc }) {
             </div>
 
             <div className="qp-sec qp-items" style={{ minHeight: 40 + lines.length * 19 }}>
-              <table className="qp-li">
+              <table className="qp-li" ref={table}>
                 <colgroup>
-                  <col style={{ width: 100 }} />
-                  <col style={{ width: 40 }} />
-                  <col />
-                  <col style={{ width: 48 }} />
-                  <col style={{ width: 70 }} />
-                  <col style={{ width: 50 }} />
-                  <col style={{ width: 90 }} />
+                  {widths.map((w, i) => (
+                    <col key={i} style={w === null ? undefined : { width: w }} />
+                  ))}
                 </colgroup>
                 <thead>
                   <tr>
-                    <th>Part number</th>
-                    <th className="n">Unit</th>
-                    <th>Description</th>
-                    <th className="r n">Qty</th>
-                    <th className="r n">Price</th>
-                    <th className="n">Terms</th>
+                    <th>Part number{grip(0)}</th>
+                    <th className="n">Unit{grip(1)}</th>
+                    <th>Description{grip(2)}</th>
+                    <th className="r n">Qty{grip(3)}</th>
+                    <th className="r n">Price{grip(4)}</th>
+                    <th className="n">Terms{grip(5)}</th>
                     <th className="r">Total</th>
                   </tr>
                 </thead>

@@ -483,7 +483,7 @@ textarea:focus {
   --qink: #0c3f70;
   width: 816px;
   min-height: 1056px;
-  padding: 18px 20px 16px;
+  padding: 9px 10px 8px;
   display: flex;
   flex-direction: column;
   background: #fff;
@@ -626,6 +626,34 @@ textarea:focus {
   white-space: nowrap;
   border-bottom: 1px solid var(--qb);
   border-left: 1px solid var(--qrule);
+}
+.qp-li th {
+  position: relative;
+}
+/* Drag handle on each header border, like a spreadsheet's column edge */
+.qp-grip {
+  position: absolute;
+  top: 0;
+  right: -5px;
+  width: 9px;
+  height: 100%;
+  cursor: col-resize;
+  z-index: 2;
+  touch-action: none;
+}
+.qp-grip::after {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 0;
+  width: 3px;
+  height: 100%;
+  background: var(--qb);
+  opacity: 0;
+}
+.qp-grip:hover::after,
+.qp-grip.active::after {
+  opacity: 0.6;
 }
 .qp-li td {
   padding: 1px 8px;
@@ -772,7 +800,8 @@ textarea:focus {
   .topbar,
   .left,
   .col-resizer,
-  .toolbar {
+  .toolbar,
+  .qp-grip {
     display: none !important;
   }
   .preview-outer {
@@ -786,7 +815,7 @@ textarea:focus {
   .page {
     width: 8.5in;
     min-height: 10.95in;
-    padding: 0.25in;
+    padding: 0.125in;
     box-shadow: none;
   }
   * {
