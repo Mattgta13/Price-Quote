@@ -483,7 +483,7 @@ textarea:focus {
   --qink: #0c3f70;
   width: 816px;
   min-height: 1056px;
-  padding: 9px 10px 8px;
+  padding: 15px 16px 14px;
   display: flex;
   flex-direction: column;
   background: #fff;
@@ -815,7 +815,7 @@ textarea:focus {
   .page {
     width: 8.5in;
     min-height: 10.95in;
-    padding: 0.125in;
+    padding: 0.2in;
     box-shadow: none;
   }
   * {
