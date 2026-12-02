@@ -2,6 +2,7 @@
 // Fields are found by their printed labels rather than fixed cell addresses,
 // so small layout changes between CQR versions don't break it.
 import type { Cell, Sheet } from './xlsxRead';
+import { isFullPartNumber, partNumberFor } from './partNumber';
 
 export interface CqrCustomer {
   contact: string;
@@ -35,6 +36,10 @@ export interface CqrOption {
   extra: { label: string; value: string }[];
   customerPart: string;
   inventoryNo: string;
+  /** Product style from the option's Revision Comments, e.g. "2 Piece Suspension" */
+  style: string;
+  /** Part number for the quote: the CQR's own if it's a full one, else built by partNumberFor */
+  partNumber: string;
   /** Prices per release row; null where blank */
   amortized: (number | null)[];
   notAmortized: (number | null)[];
@@ -263,6 +268,18 @@ export function parseCqr(sheet: Sheet): CqrData {
     return 0;
   };
 
+  // Each option's product style sits in the rows under its "Revision Comments" heading
+  const revRow = find((s) => s === 'REVISION COMMENTS')?.row;
+  const styleAt = (from: number, to: number) =>
+    revRow
+      ? [revRow + 1, revRow + 2, revRow + 3]
+          .flatMap((r) => rowCells(r).filter((c) => c.col >= from && c.col < to).map(txt))
+          .filter(Boolean)
+          .join(' ')
+          .replace(/\s+/g, ' ')
+          .trim()
+      : '';
+
   const options: CqrOption[] = [];
   optionCols.forEach((col, i) => {
     const next = optionCols[i + 1] ?? col + 20;
@@ -285,12 +302,19 @@ export function parseCqr(sheet: Sheet): CqrData {
         : [],
       customerPart: at(custPartRow, col),
       inventoryNo: at(invRow, col),
+      style: styleAt(col, next),
+      partNumber: '',
       amortized: releaseRows.map((r) => num(r, col)),
       notAmortized: releaseRows.map((r) => num(r, notAmCol)),
       printPlate: charge(plateRows, col, next),
       setup: charge(setupRows, col, next),
       sample: charge(sampleRows, col, next),
     };
+    opt.partNumber = isFullPartNumber(opt.inventoryNo)
+      ? opt.inventoryNo
+      : partNumberFor({ cqrNumber, option: opt.index, itemName: opt.itemName, style: opt.style, board: opt.board }) ||
+        opt.inventoryNo ||
+        opt.customerPart;
     if (opt.itemName || opt.inventoryNo || opt.dimensions) options.push(opt);
   });
 

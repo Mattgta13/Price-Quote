@@ -7,6 +7,7 @@ import { addToPrice, doubleStackFrom, buildQuote, buildSheets, defaultChoice, or
 import { fillTemplate } from '../src/engine/fill';
 import { splitAddr } from '../src/engine/cells';
 import { salesPersonFor } from '../src/engine/sales';
+import { partNumberFor } from '../src/engine/partNumber';
 
 const cqrFile = readFileSync('test/fixtures/cqr-sample.xlsx');
 const templateFile = readFileSync('src/assets/quote-template.xlsx');
@@ -79,10 +80,10 @@ describe('CQR reader', () => {
     const sheets = buildSheets(cqr, choose(cqr, [{ index: 3 }, { index: 4 }]));
     const tooling = (n: number) => sheets[n].lines.filter((l) => l.part === 'Tooling').map((l) => [l.desc, l.price]);
     expect(tooling(0)).toEqual([
-      ['One time setup charge for A350-03', 1250],
-      ['One time print plate charge for A350-03', 175],
+      ['One time setup charge for 116-SS-A35003', 1250],
+      ['One time print plate charge for 116-SS-A35003', 175],
     ]);
-    expect(tooling(1)).toEqual([['One time setup charge for A350-04', 1350]]);
+    expect(tooling(1)).toEqual([['One time setup charge for 115-SP-A35004', 1350]]);
   });
 
   it('uses the distributor when one is listed', async () => {
@@ -144,6 +145,43 @@ describe('CQR reader', () => {
     ['250 Center St Center Point AL 35215', '250 Center St', 'Center Point, AL 35215'],
   ])('splits "%s"', (input, street, city) => {
     expect(splitAddress(input)).toEqual([street, city]);
+  });
+});
+
+describe('part numbers', () => {
+  const p = (itemName: string, style: string, board: string, option = 1, cqrNumber = 'A345') =>
+    partNumberFor({ cqrNumber, option, itemName, style, board });
+  it.each([
+    ['SlipNShip™', '2 Piece Suspension', '275# B Kraft', '160-SS-A34501'],
+    ['Storque™ Pack', '2 Piece              Suspension', '275# B/C Kraft', '160-SP-A34501'],
+    ['SlipNShip', 'Two-piece suspension', '', '160-SS-A34501'],
+    ['Storque Pack', 'UniPack', '275# B Kraft', '153-SP-A34501'],
+    ['SlipNShip', 'Uni-Pack', '', '153-SS-A34501'],
+    ['SlipNShip™', 'Korrvu Replacement', '275# B Kraft', '115-SS-A34501'],
+    ['Storque™ Pack', '', '275# B/C Kraft', '116-SP-A34501'],
+    ['SlipNShip', '', '200# E Flute', '115-SS-A34501'],
+    ['SlipNShip', '', 'Plastic corrugated 4mm', '114-SS-A34501'],
+    ['RSC', '', '275# C Kraft', '115-A4-A34501'],
+    ['Box', 'RETT roll end', '275# B/C Kraft', '116-A4-A34501'],
+    ['SlingSpring™', '', '275# B Kraft', '115-04-A34501'],
+    ['SlingSpring', '', '275# B/C', '116-04-A34501'],
+    ['Foam insert', '', '275# B Kraft', ''],
+    ['2 Piece Suspension', '', '275# B Kraft', ''],
+    ['SlipNShip', '', '', ''],
+  ])('%s / %s / %s → %j', (item, style, board, out) => expect(p(item, style, board)).toBe(out));
+
+  it('uses the CQR number without its hyphen plus the two-digit option', () => {
+    expect(p('SlipNShip', '2 Piece Suspension', '', 4, 'A-345')).toBe('160-SS-A34504');
+  });
+
+  it('numbers the sample CQR options, keeping a full part number already on it', async () => {
+    const cqr = await loadCqr();
+    expect(cqr.options.map((o) => [o.style, o.partNumber])).toEqual([
+      ['2 Piece Suspension', '160-SS-A35001'],
+      ['Korrvu Replacement Opportunity', '115-SS-A35002'],
+      ['', '116-SS-A35003'],
+      ['Korrvu Replacement Opportunity', '115-SP-A35004'],
+    ]);
   });
 });
 
@@ -296,14 +334,14 @@ describe('quote builder', () => {
     expect(q.expiration).toBe('2027-01-15');
     const rows = q.lines.map((l) => [l.part, l.unit, l.desc, l.qty, l.price, l.terms]);
     expect(rows).toEqual([
-      ['A350-04', 'Each', 'Storque™ Pack Insert', null, null, ''],
+      ['115-SP-A35004', 'Each', 'Storque™ Pack Insert', null, null, ''],
       ['', '', '275# B Kraft w/ 3 MIL Poly film attached', null, null, ''],
       ['', '', 'Assembled OD: 7.875" x 7.875" x 2.625"', null, null, ''],
       ['', '', '400/Pallet - Dims: 48" x 40" x 52"', 400, 3.85, 'Spot'],
       ['', '', '', 800, 2.05, 'Spot'],
       ['', '', '', 1600, 1.15, 'Spot'],
       ['', '', '', null, null, ''],
-      ['Tooling', 'Each', 'One time setup charge for A350-04', 1, 1200, ''],
+      ['Tooling', 'Each', 'One time setup charge for 115-SP-A35004', 1, 1200, ''],
     ]);
     expect(q.comments).toContain('All tooling (cutting die, print plate, etc.)');
   });
@@ -319,7 +357,7 @@ describe('quote builder', () => {
     const cqr = await loadCqr();
     const q = buildQuote(cqr, choose(cqr, [{ index: 2 }, { index: 4 }]));
     expect(q.lines[0].part).toBe('115-SS-A35002');
-    expect(q.lines.filter((l) => l.part === 'A350-04')).toHaveLength(1);
+    expect(q.lines.filter((l) => l.part === '115-SP-A35004')).toHaveLength(1);
     expect(q.lines.filter((l) => l.part === 'Tooling')).toHaveLength(2);
   });
 });
@@ -329,9 +367,9 @@ describe('quote sheets', () => {
     const cqr = await loadCqr();
     const sheets = buildSheets(cqr, choose(cqr, [{ index: 4 }, { index: 1 }]));
     expect(sheets.map((s) => s.option)).toEqual([1, 4]);
-    expect(sheets[1].lines[0].part).toBe('A350-04');
+    expect(sheets[1].lines[0].part).toBe('115-SP-A35004');
     expect(sheets[1].lines.some((l) => l.part === 'Tooling')).toBe(true);
-    expect(sheets[0].lines.some((l) => l.part === 'A350-04')).toBe(false);
+    expect(sheets[0].lines.some((l) => l.part === '115-SP-A35004')).toBe(false);
     expect(sheets.every((s) => !s.edited)).toBe(true);
   });
 });
@@ -385,7 +423,7 @@ describe('template filler', () => {
     expect(val(sheet, 'D15')).toBe('Currency:');
     expect(val(sheet, 'F15')).toBe('USD');
     expect(val(sheet, 'J16')).toBe('TERMS');
-    expect(val(sheet, 'A17')).toBe('A350-04');
+    expect(val(sheet, 'A17')).toBe('115-SP-A35004');
     expect(val(sheet, 'C20')).toBe('400/Pallet - Dims: 48" x 40" x 52"');
     expect(val(sheet, 'H20')).toBe(400);
     expect(val(sheet, 'I20')).toBe(3.85);

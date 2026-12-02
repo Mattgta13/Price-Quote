@@ -163,7 +163,7 @@ export function defaultChoice(o: CqrOption, palletized: boolean): OptionChoice {
     index: o.index,
     include: false,
     pricing,
-    part: o.inventoryNo || o.customerPart,
+    part: o.partNumber,
     descLines: defaultDescLines(o, palletized),
   };
 }
