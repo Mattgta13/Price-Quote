@@ -76,6 +76,8 @@ export interface QuoteSheet {
   shipping: Shipping;
   /** True once the user has changed the lines by hand */
   edited: boolean;
+  /** Highlighter marks: piece of the sheet (see QuotePreview data-hl keys) → colour */
+  highlights?: Record<string, string>;
 }
 
 export const emptyLine = (): QuoteLine => ({ part: '', unit: '', desc: '', qty: null, price: null, terms: '' });

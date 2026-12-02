@@ -1,6 +1,6 @@
 // On-screen and printable copy of the quote in the "framed form" layout (design concept 6E).
 // Print / Save as PDF prints exactly this page.
-import { useCallback, useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
 import logoUrl from '../assets/ade-logo.jpeg';
 import { isoToUs } from '../engine/cells';
 import { LINE_ROWS, lineTotal, usedLines, type QuoteDoc } from '../engine/quote';
@@ -91,9 +91,13 @@ interface Props {
   onWidths: (w: Widths, save?: boolean) => void;
   head: HeadLayout;
   onHead: (h: HeadLayout, save?: boolean) => void;
+  /** Highlighter marks for this sheet, by piece key */
+  highlights?: Record<string, string>;
+  /** Set while the highlighter is on: clicking a piece of the sheet calls this with its key */
+  onHighlight?: (key: string) => void;
 }
 
-export function QuotePreview({ doc, widths, onWidths, head, onHead }: Props) {
+export function QuotePreview({ doc, widths, onWidths, head, onHead, highlights = {}, onHighlight }: Props) {
   const outer = useRef<HTMLDivElement>(null);
   const page = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
@@ -228,6 +232,20 @@ export function QuotePreview({ doc, widths, onWidths, head, onHead }: Props) {
   const resetSections = () => onHead({ ...head, sections: null }, true);
   const resetTitle = () => onHead({ ...head, titleW: DEFAULT_HEAD.titleW, infoLabelW: DEFAULT_HEAD.infoLabelW }, true);
 
+  /**
+   * A highlightable piece of the sheet: one line-item cell, one PRICE QUOTE label or value, or one
+   * row of the Customer / Terms / Shipping boxes, each bounded by the column rules around it.
+   */
+  const hl = (key: string) => ({
+    'data-hl': key,
+    style: highlights[key] ? { background: highlights[key] } : undefined,
+  });
+  const clickHighlight = (e: MouseEvent) => {
+    if (!onHighlight) return;
+    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-hl]');
+    if (el?.dataset.hl) onHighlight(el.dataset.hl);
+  };
+
   const lines = usedLines(doc.lines);
   const c = doc.customer;
   const t = doc.terms;
@@ -255,10 +273,10 @@ export function QuotePreview({ doc, widths, onWidths, head, onHead }: Props) {
     ['Freight', s.freight],
     ['Currency', s.currency],
   ];
-  const kv = (rows: [string, string][]) => (
+  const kv = (id: string, rows: [string, string][]) => (
     <div className="qp-kv">
       {rows.map(([k, v]) => (
-        <div key={k}>
+        <div key={k} {...hl(`${id}:${k}`)}>
           <span className="k">{k}:</span>
           <span>{v || '—'}</span>
         </div>
@@ -269,7 +287,7 @@ export function QuotePreview({ doc, widths, onWidths, head, onHead }: Props) {
   return (
     <div className="preview-outer" ref={outer} style={{ height: height * scale + 32 }}>
       <div className="preview-scale" style={{ transform: `scale(${scale})` }}>
-        <div className="page" ref={page}>
+        <div className={`page ${onHighlight ? 'highlighting' : ''}`} ref={page} onClick={clickHighlight}>
           <div className="qp-frame">
             <div className="qp-head">
               <div className="qp-brand">
@@ -287,8 +305,8 @@ export function QuotePreview({ doc, widths, onWidths, head, onHead }: Props) {
                   {handle('info', dragInfo, resetTitle, 'Drag to resize · double-click to reset', head.infoLabelW)}
                   {info.map(([k, v]) => (
                     <div key={k} style={{ gridTemplateColumns: `${head.infoLabelW}px 1fr` }}>
-                      <span className="k">{k}</span>
-                      <span className="v">{v}</span>
+                      <span className="k" {...hl(`info:${k}:k`)}>{k}</span>
+                      <span className="v" {...hl(`info:${k}:v`)}>{v}</span>
                     </div>
                   ))}
                 </div>
@@ -305,18 +323,18 @@ export function QuotePreview({ doc, widths, onWidths, head, onHead }: Props) {
                 <div className="qp-tab">Customer</div>
                 <div className="qp-cell">
                   {[c.name, c.company, c.street, c.cityStZip, c.phone, c.email].map((v, i) => (
-                    <div key={i}>{v || ' '}</div>
+                    <div key={i} {...hl(`cust:${i}`)}>{v || ' '}</div>
                   ))}
                 </div>
               </div>
               <div>
                 {handle('sec1', dragSection(1), resetSections, 'Drag to resize · double-click to reset')}
                 <div className="qp-tab">Terms</div>
-                <div className="qp-cell">{kv(terms)}</div>
+                <div className="qp-cell">{kv('terms', terms)}</div>
               </div>
               <div>
                 <div className="qp-tab">Shipping details</div>
-                <div className="qp-cell">{kv(shipping)}</div>
+                <div className="qp-cell">{kv('ship', shipping)}</div>
               </div>
             </div>
 
@@ -341,13 +359,13 @@ export function QuotePreview({ doc, widths, onWidths, head, onHead }: Props) {
                 <tbody>
                   {lines.map((l, i) => (
                     <tr key={i} className={`row ${i >= LINE_ROWS ? 'overflow' : ''}`}>
-                      <td className="part">{l.part}</td>
-                      <td className="n">{l.unit}</td>
-                      <td className={i > 0 && l.part ? 'desc first' : 'desc'}>{l.desc}</td>
-                      <td className="r n">{qty(l.qty)}</td>
-                      <td className="r n">{money(l.price)}</td>
-                      <td className="n">{l.terms}</td>
-                      <td className="r tot">{money(lineTotal(l))}</td>
+                      <td className="part" {...hl(`li:${i}:0`)}>{l.part}</td>
+                      <td className="n" {...hl(`li:${i}:1`)}>{l.unit}</td>
+                      <td className={i > 0 && l.part ? 'desc first' : 'desc'} {...hl(`li:${i}:2`)}>{l.desc}</td>
+                      <td className="r n" {...hl(`li:${i}:3`)}>{qty(l.qty)}</td>
+                      <td className="r n" {...hl(`li:${i}:4`)}>{money(l.price)}</td>
+                      <td className="n" {...hl(`li:${i}:5`)}>{l.terms}</td>
+                      <td className="r tot" {...hl(`li:${i}:6`)}>{money(lineTotal(l))}</td>
                     </tr>
                   ))}
                   <tr className="fill">

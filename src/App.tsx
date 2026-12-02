@@ -7,6 +7,7 @@ import { OptionCards } from './components/OptionCards';
 import { DetailsForm } from './components/DetailsForm';
 import { LinesEditor } from './components/LinesEditor';
 import { QuotePreview, useColumnWidths, useHeadLayout } from './components/QuotePreview';
+import { Highlighter, HIGHLIGHT_DEFAULT } from './components/Highlighter';
 import { readWorkbook } from './engine/xlsxRead';
 import { findCqrSheet, hasPrices, parseCqr, type CqrData } from './engine/cqr';
 import { fillTemplate } from './engine/fill';
@@ -65,6 +66,8 @@ export function App() {
   const [sheets, setSheets] = useState<QuoteSheet[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [highlighting, setHighlighting] = useState(false);
+  const [hlColor, setHlColor] = useState(HIGHLIGHT_DEFAULT);
   /** Only matters on narrow screens, where edit and preview take turns. */
   const [view, setView] = useState<'edit' | 'preview'>('edit');
   const [formWidth, setFormWidth, resetFormWidth] = useFormWidth();
@@ -140,13 +143,37 @@ export function App() {
   const setSheetShipping = (option: number, shipping: Shipping) =>
     setSheets((prev) => prev.map((s) => (s.option === option ? { ...s, shipping } : s)));
 
+  /** Clicking a piece with the highlighter: paint it, or clear it if it already has this colour. */
+  const toggleHighlight = (option: number, key: string) =>
+    setSheets((prev) =>
+      prev.map((s) => {
+        if (s.option !== option) return s;
+        const highlights = { ...s.highlights };
+        if (highlights[key] === hlColor) delete highlights[key];
+        else highlights[key] = hlColor;
+        return { ...s, highlights };
+      }),
+    );
+  const anyHighlights = sheets.some((s) => Object.keys(s.highlights ?? {}).length > 0);
+  const clearHighlights = () => setSheets((prev) => prev.map((s) => ({ ...s, highlights: {} })));
+
   const rebuildSheet = (option: number) => {
     const choice = choices.find((c) => c.index === option);
     const sheet = sheets.find((s) => s.option === option);
     if (!cqr || !choice) return;
     if (sheet?.edited && !confirm('Replace your line item edits on this sheet with fresh lines from the option?')) return;
     setSheets((prev) =>
-      prev.map((s) => (s.option === option ? { ...s, lines: buildLines(cqr, [choice]), edited: false } : s)),
+      prev.map((s) =>
+        s.option === option
+          ? {
+              ...s,
+              lines: buildLines(cqr, [choice]),
+              edited: false,
+              // Fresh line items: drop their marks, keep the rest of the sheet's
+              highlights: Object.fromEntries(Object.entries(s.highlights ?? {}).filter(([k]) => !k.startsWith('li:'))),
+            }
+          : s,
+      ),
     );
   };
 
@@ -278,6 +305,18 @@ export function App() {
             <button type="button" disabled={!sheets.length} onClick={() => print()}>
               {sheets.length > 1 ? `Print / Save all as PDF (${sheets.length})` : 'Print / Save as PDF'}
             </button>
+            <Highlighter
+              active={highlighting}
+              onActive={setHighlighting}
+              color={hlColor}
+              onColor={(c) => {
+                setHlColor(c);
+                setHighlighting(true);
+              }}
+              canClear={anyHighlights}
+              onClear={clearHighlights}
+              disabled={!sheets.length}
+            />
             {anyTooLong && (
               <span className="over">A sheet has more than {LINE_ROWS} line rows: the Excel template holds {LINE_ROWS}.</span>
             )}
@@ -304,7 +343,15 @@ export function App() {
                       Excel
                     </button>
                   </div>
-                  <QuotePreview doc={{ ...doc, lines: s.lines, shipping: s.shipping }} widths={colWidths} onWidths={setColWidths} head={headLayout} onHead={setHeadLayout} />
+                  <QuotePreview
+                    doc={{ ...doc, lines: s.lines, shipping: s.shipping }}
+                    widths={colWidths}
+                    onWidths={setColWidths}
+                    head={headLayout}
+                    onHead={setHeadLayout}
+                    highlights={s.highlights}
+                    onHighlight={highlighting ? (key) => toggleHighlight(s.option, key) : undefined}
+                  />
                 </div>
               ))
             ) : (

@@ -932,3 +932,73 @@ textarea:focus {
   cursor: col-resize;
   user-select: none;
 }
+
+/* ---- Highlighter ---- */
+.highlighter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.highlighter > button:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.highlighter.on > button:first-child {
+  background: #fff8c5;
+  border-color: #c9a400;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.12);
+}
+.toolbar .highlighter .swatches {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.toolbar .highlighter .swatch {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, 0.25);
+  cursor: pointer;
+}
+.toolbar .highlighter .swatch[aria-checked='true'] {
+  outline: 2px solid var(--blue);
+  outline-offset: 1px;
+}
+.highlighter .swatch.custom {
+  position: relative;
+  display: inline-block;
+  box-sizing: border-box;
+  background-image: conic-gradient(red, yellow, lime, cyan, blue, magenta, red) !important;
+}
+.highlighter .swatch.custom input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.toolbar .highlighter button.link {
+  border: none;
+  background: none;
+  padding: 4px 2px;
+  color: var(--blue);
+  font-weight: 600;
+}
+
+/* Rows in the Customer / Terms / Shipping boxes highlight right out to the column rules */
+.qp-cell [data-hl] {
+  margin: 0 -14px;
+  padding: 0 14px;
+}
+/* Highlighter on: a hand cursor, a hint of what a click will mark, and no column dragging */
+.page.highlighting,
+.page.highlighting * {
+  cursor: pointer !important;
+}
+.page.highlighting [data-hl]:hover {
+  box-shadow: inset 0 0 0 2px rgba(201, 164, 0, 0.7);
+}
+.page.highlighting .qp-grip {
+  display: none;
+}
