@@ -135,22 +135,39 @@ export function QuotePreview({ doc, widths, onWidths, head, onHead, highlights =
     apply: (dx: number) => void,
     done: () => void,
   ) => {
+    if (e.button !== 0) return;
     e.preventDefault();
+    e.stopPropagation();
     const grip = e.currentTarget;
-    grip.setPointerCapture(e.pointerId);
+    // Capture keeps the drag going off the handle, but some Windows pens/mice refuse it;
+    // the window listeners below carry the drag either way.
+    try {
+      grip.setPointerCapture(e.pointerId);
+    } catch {
+      /* window listeners still follow the pointer */
+    }
     const x0 = e.clientX;
+    const pid = e.pointerId;
     setDragging(id);
-    const move = (ev: globalThis.PointerEvent) => apply(Math.min(hi, Math.max(lo, (ev.clientX - x0) / scale)));
-    const up = () => {
-      grip.removeEventListener('pointermove', move);
-      grip.removeEventListener('pointerup', up);
-      grip.removeEventListener('pointercancel', up);
+    document.documentElement.classList.add('col-dragging');
+    window.getSelection()?.removeAllRanges();
+    const move = (ev: globalThis.PointerEvent) => {
+      if (ev.pointerId !== pid) return;
+      ev.preventDefault();
+      apply(Math.min(hi, Math.max(lo, (ev.clientX - x0) / scale)));
+    };
+    const up = (ev: globalThis.PointerEvent) => {
+      if (ev.pointerId !== pid) return;
+      window.removeEventListener('pointermove', move, true);
+      window.removeEventListener('pointerup', up, true);
+      window.removeEventListener('pointercancel', up, true);
+      document.documentElement.classList.remove('col-dragging');
       setDragging(null);
       done();
     };
-    grip.addEventListener('pointermove', move);
-    grip.addEventListener('pointerup', up);
-    grip.addEventListener('pointercancel', up);
+    window.addEventListener('pointermove', move, true);
+    window.addEventListener('pointerup', up, true);
+    window.addEventListener('pointercancel', up, true);
   };
 
   /**
@@ -229,6 +246,9 @@ export function QuotePreview({ doc, widths, onWidths, head, onHead, highlights =
       style={at === undefined ? { width: gripW, right: -gripW / 2 } : { width: gripW, left: at - gripW / 2, right: 'auto' }}
       title={title}
       onPointerDown={onDown}
+      onMouseDown={(e) => e.preventDefault()}
+      onDragStart={(e) => e.preventDefault()}
+      onClick={(e) => e.stopPropagation()}
       onDoubleClick={onReset}
     />
   );
@@ -294,11 +314,11 @@ export function QuotePreview({ doc, widths, onWidths, head, onHead, highlights =
   return (
     <div className="preview-outer" ref={outer} style={{ height: height * scale + 32 }}>
       <div className="preview-scale" style={{ transform: `scale(${scale})` }}>
-        <div className={`page ${onHighlight ? 'highlighting' : ''}`} ref={page} onClick={clickHighlight}>
+        <div className={`page ${onHighlight ? 'highlighting' : ''}`} ref={page} onClick={clickHighlight} onDragStart={(e) => e.preventDefault()}>
           <div className="qp-frame">
             <div className="qp-head">
               <div className="qp-brand">
-                <img src={logoUrl} alt="ADE, Inc. — Packaging For What's Fragile in Your World" />
+                <img src={logoUrl} draggable={false}alt="ADE, Inc. — Packaging For What's Fragile in Your World" />
                 <div>
                   1430 E. 130th Street · Chicago, IL 60633-2399
                   <br />

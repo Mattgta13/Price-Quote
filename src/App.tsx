@@ -150,18 +150,28 @@ export function App() {
   });
 
   // Let the whole window (the drop zone included) accept a dropped file
+  // Drags that start on the page itself (selected text, a picture) are left to the browser.
   useEffect(() => {
+    let fromPage = false;
+    const start = () => (fromPage = true);
+    const end = () => (fromPage = false);
     const over = (e: DragEvent) => {
+      if (fromPage) return;
       e.preventDefault();
       if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
     };
     const drop = (e: DragEvent) => {
+      if (fromPage) return;
       e.preventDefault();
       if (e.dataTransfer) takeTransfer(e.dataTransfer, 'drop');
     };
+    window.addEventListener('dragstart', start);
+    window.addEventListener('dragend', end);
     window.addEventListener('dragover', over);
     window.addEventListener('drop', drop);
     return () => {
+      window.removeEventListener('dragstart', start);
+      window.removeEventListener('dragend', end);
       window.removeEventListener('dragover', over);
       window.removeEventListener('drop', drop);
     };

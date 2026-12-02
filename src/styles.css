@@ -704,6 +704,17 @@ textarea:focus {
   z-index: 2;
   touch-action: none;
 }
+.qp-grip {
+  user-select: none;
+  -webkit-user-select: none;
+}
+/* While a column border is dragged: no text selection, resize cursor everywhere */
+html.col-dragging,
+html.col-dragging * {
+  user-select: none !important;
+  -webkit-user-select: none !important;
+  cursor: col-resize !important;
+}
 .qp-grip::after {
   content: '';
   position: absolute;
