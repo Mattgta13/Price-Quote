@@ -20,9 +20,10 @@ function Field({ label, children, wide }: { label: string; children: ReactNode; 
 }
 
 export function DetailsForm({ doc, onChange, customerSource, children }: Props) {
-  const text = <S extends 'customer' | 'terms'>(section: S, key: keyof QuoteDoc[S], label: string) => (
+  const text = <S extends 'customer' | 'terms'>(section: S, key: keyof QuoteDoc[S], label: string, placeholder?: string) => (
     <Field label={label}>
       <input
+        placeholder={placeholder}
         value={doc[section][key] as string}
         onChange={(e) => onChange({ ...doc, [section]: { ...doc[section], [key]: e.target.value } })}
       />
@@ -70,7 +71,7 @@ export function DetailsForm({ doc, onChange, customerSource, children }: Props) 
       <section className="box">
       <h3>Terms</h3>
       <div className="grid">
-        {text('terms', 'orderType', 'Type of order')}
+        {text('terms', 'orderType', 'Type of order', 'Automatic: from each sheet’s pricing')}
         {text('terms', 'blanketLength', 'Blanket length')}
         {text('terms', 'releaseQty', 'Release quantities')}
         {text('terms', 'overages', 'Overages/underages')}

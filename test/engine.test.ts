@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import JSZip from 'jszip';
 import { readWorkbook, type Sheet } from '../src/engine/xlsxRead';
 import { findCqrSheet, parseCqr, polyFilm, splitAddress } from '../src/engine/cqr';
-import { buildQuote, buildSheets, defaultChoice, shippingFor, type OptionChoice } from '../src/engine/quote';
+import { buildQuote, buildSheets, defaultChoice, orderTypeFor, sheetDoc, shippingFor, type OptionChoice, type QuoteLine } from '../src/engine/quote';
 import { fillTemplate } from '../src/engine/fill';
 import { splitAddr } from '../src/engine/cells';
 import { salesPersonFor } from '../src/engine/sales';
@@ -147,6 +147,34 @@ describe('CQR reader', () => {
   });
 });
 
+describe('type of order', () => {
+  const row = (price: number | null, terms: string): QuoteLine => ({ part: '', unit: '', desc: '', qty: 100, price, terms });
+  it.each([
+    [['Spot', 'Spot', 'Spot'], 'Spot'],
+    [['Blanket', 'Blanket'], 'Blanket'],
+    [['Spot', 'Blanket'], 'Spot/Blanket'],
+    [['SPOT', 'Blkt'], 'Spot/Blanket'],
+    [[''], ''],
+  ])('%j → %j', (terms, out) => expect(orderTypeFor(terms.map((t) => row(1, t)))).toBe(out));
+
+  it('ignores rows without a price, like the tooling line', () => {
+    expect(orderTypeFor([row(1, 'Spot'), row(null, 'Blanket')])).toBe('Spot');
+  });
+
+  it('is worked out per sheet unless typed in, falling back to the CQR box', async () => {
+    const cqr = await loadCqr();
+    const q = buildQuote(cqr, choose(cqr, [{ index: 4 }]));
+    expect(q.terms.orderType).toBe('');
+    const [sheet] = buildSheets(cqr, choose(cqr, [{ index: 4 }]));
+    expect(sheetDoc(q, sheet).terms.orderType).toBe('Spot');
+    const last = sheet.lines.map((l) => l.price !== null && l.terms === 'Spot').lastIndexOf(true);
+    const mixed = { ...sheet, lines: sheet.lines.map((l, i) => (i === last ? { ...l, terms: 'Blanket' } : l)) };
+    expect(sheetDoc(q, mixed).terms.orderType).toBe('Spot/Blanket');
+    expect(sheetDoc({ ...q, terms: { ...q.terms, orderType: 'Contract' } }, mixed).terms.orderType).toBe('Contract');
+    expect(sheetDoc(q, { ...sheet, lines: [] }, 'Blanket').terms.orderType).toBe('Blanket');
+  });
+});
+
 describe('film', () => {
   it('reads every option film as Poly', async () => {
     const cqr = await loadCqr();
@@ -252,7 +280,7 @@ describe('template filler', () => {
   it('writes the quote into the template and keeps the logo', async () => {
     const cqr = await loadCqr();
     const q = buildQuote(cqr, choose(cqr, [{ index: 4 }]), 'Sample Pkg');
-    const out = await fillTemplate(templateFile, q);
+    const out = await fillTemplate(templateFile, sheetDoc(q, q, cqr.orderType));
 
     const zip = await JSZip.loadAsync(out);
     expect(zip.file('xl/media/image1.jpeg')).toBeTruthy();

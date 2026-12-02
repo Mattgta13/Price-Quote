@@ -30,6 +30,7 @@ import {
   type QuoteLine,
   type QuoteSheet,
   type Shipping,
+  sheetDoc,
 } from './engine/quote';
 import { saveCustomerId, savedCustomerId } from './format';
 
@@ -189,7 +190,7 @@ export function App() {
 
   const excelBytes = async (sheet: QuoteSheet) => {
     const template = await (await fetch(templateUrl)).arrayBuffer();
-    return fillTemplate(template, { ...doc, lines: sheet.lines, shipping: sheet.shipping });
+    return fillTemplate(template, sheetDoc(doc, sheet, cqr?.orderType));
   };
 
   const run = async (job: () => Promise<void>) => {
@@ -348,7 +349,7 @@ export function App() {
                     </button>
                   </div>
                   <QuotePreview
-                    doc={{ ...doc, lines: s.lines, shipping: s.shipping }}
+                    doc={sheetDoc(doc, s, cqr?.orderType)}
                     widths={colWidths}
                     onWidths={setColWidths}
                     head={headLayout}

@@ -219,15 +219,43 @@ export function buildSheets(cqr: CqrData, choices: OptionChoice[]): QuoteSheet[]
     }));
 }
 
+const isBlanket = (terms: string) => /BLANKET|BLKT/i.test(terms);
+const isSpot = (terms: string) => /SPOT/i.test(terms);
+
+/** True if the CQR is a blanket order or any of its price tiers is quoted as Blanket. */
+function hasBlanket(cqr: CqrData): boolean {
+  return cqr.orderType === 'Blanket' || cqr.releases.some((r) => isBlanket(r.terms));
+}
+
+/**
+ * Type of order for one sheet, from the Terms of its priced rows: "Spot", "Blanket" or
+ * "Spot/Blanket" when it has both. '' if no priced row says either.
+ */
+export function orderTypeFor(lines: QuoteLine[]): string {
+  const priced = lines.filter((l) => l.price !== null);
+  const spot = priced.some((l) => isSpot(l.terms));
+  const blanket = priced.some((l) => isBlanket(l.terms));
+  return spot && blanket ? 'Spot/Blanket' : blanket ? 'Blanket' : spot ? 'Spot' : '';
+}
+
+/**
+ * The document one sheet prints: the shared details with that sheet's lines and shipping. An empty
+ * Type of order means "automatic": it comes from the sheet's pricing, else the CQR's order type box.
+ */
+export function sheetDoc(doc: QuoteDoc, sheet: Pick<QuoteSheet, 'lines' | 'shipping'>, cqrOrderType = ''): QuoteDoc {
+  const orderType = doc.terms.orderType.trim() || orderTypeFor(sheet.lines) || cqrOrderType;
+  return { ...doc, lines: sheet.lines, shipping: sheet.shipping, terms: { ...doc.terms, orderType } };
+}
+
 export function defaultComments(cqr: CqrData): string {
   const parts = [TOOLING_COMMENT];
-  if (cqr.orderType === 'Blanket') parts.push(BLANKET_COMMENT);
+  if (hasBlanket(cqr)) parts.push(BLANKET_COMMENT);
   return parts.join('\n');
 }
 
 export function buildQuote(cqr: CqrData, choices: OptionChoice[], customerId = ''): QuoteDoc {
   const date = cqr.quoteDate || todayIso();
-  const blanket = cqr.orderType === 'Blanket';
+  const blanket = hasBlanket(cqr);
   return {
     date,
     expiration: addDays(date, EXPIRATION_DAYS),
@@ -242,7 +270,8 @@ export function buildQuote(cqr: CqrData, choices: OptionChoice[], customerId = '
       email: cqr.customer.email,
     },
     terms: {
-      orderType: cqr.orderType,
+      // Empty = worked out per sheet from its pricing (see sheetDoc)
+      orderType: '',
       blanketLength: blanket ? cqr.blanketPer : '',
       releaseQty: '',
       overages: cqr.overages,
