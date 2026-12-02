@@ -166,7 +166,7 @@ export function buildLines(cqr: CqrData, choices: OptionChoice[]): QuoteLine[] {
       });
     }
     if (opt.printPlate > 0) {
-      charges.push({ part: 'Print Plate', unit: 'Each', desc: `Print plate charge${choice.part ? ` for ${choice.part}` : ''}`, qty: 1, price: opt.printPlate, terms: '' });
+      charges.push({ part: 'Tooling', unit: 'Each', desc: `One time print plate charge${choice.part ? ` for ${choice.part}` : ''}`, qty: 1, price: opt.printPlate, terms: '' });
     }
     if (opt.sample > 0) {
       charges.push({ part: 'Samples', unit: 'Each', desc: `Sample charge${choice.part ? ` for ${choice.part}` : ''}`, qty: 1, price: opt.sample, terms: '' });

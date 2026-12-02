@@ -227,8 +227,12 @@ export function parseCqr(sheet: Sheet): CqrData {
   const boardRow = rowOf('BOARD MATERIAL:');
   const custPartRow = rowOf('CUSTOMER PART :') ?? rowOf('CUSTOMER PART:');
   const invRow = rowOf('ADE INVENTORY #:');
-  const setupRow = rowOf('ONE TIME SET-UP CHARGE');
-  const sampleRow = rowOf('SAMPLE CHARGE');
+  // Charge rows, found by any label that names them (first match wins)
+  const labelRow = (re: RegExp) =>
+    [...new Set(sheet.cells.filter((c) => c.col <= 3 && re.test(norm(txt(c)))).map((c) => c.row))].sort((a, b) => a - b);
+  const setupRows = labelRow(/SET-?\s?UP CHARGE|DIE CHARGE|TOOLING CHARGE|CUTTING DIE|^TOOLING\b/);
+  const plateRows = labelRow(/PRINT(ING)? PLATE/);
+  const sampleRows = labelRow(/SAMPLE CHARGE/);
 
   const at = (row: number | undefined, col: number) => (row ? txt(sheet.get(row, col)) : '');
   const num = (row: number | undefined, col: number) => {
@@ -236,6 +240,22 @@ export function parseCqr(sheet: Sheet): CqrData {
     return c && typeof c.value === 'number' ? c.value : null;
   };
   const labelAt = (row: number) => txt(sheet.get(row, 1)).replace(/:\s*$/, '');
+  /** A money amount anywhere in the option's columns (amortized or not-amortized side), number or "$1,250.00" text. */
+  const money = (v: unknown) => {
+    if (typeof v === 'number') return v;
+    const m = /^\s*\$?\s*([\d,]+(?:\.\d+)?)\s*$/.exec(String(v ?? ''));
+    return m ? Number(m[1].replace(/,/g, '')) : null;
+  };
+  const charge = (rows: number[], from: number, to: number) => {
+    for (const r of rows) {
+      for (const c of rowCells(r)) {
+        if (c.col < from || c.col >= to) continue;
+        const v = money(c.value);
+        if (v) return v;
+      }
+    }
+    return 0;
+  };
 
   const options: CqrOption[] = [];
   optionCols.forEach((col, i) => {
@@ -261,9 +281,9 @@ export function parseCqr(sheet: Sheet): CqrData {
       inventoryNo: at(invRow, col),
       amortized: releaseRows.map((r) => num(r, col)),
       notAmortized: releaseRows.map((r) => num(r, notAmCol)),
-      printPlate: num(plateLabel?.row, col) ?? 0,
-      setup: num(setupRow, col) ?? 0,
-      sample: num(sampleRow, col) ?? 0,
+      printPlate: charge(plateRows, col, next),
+      setup: charge(setupRows, col, next),
+      sample: charge(sampleRows, col, next),
     };
     if (opt.itemName || opt.inventoryNo || opt.dimensions) options.push(opt);
   });

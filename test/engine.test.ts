@@ -60,6 +60,30 @@ describe('CQR reader', () => {
     expect(o4.setup).toBe(1200);
   });
 
+  it('reads tooling charges in either price column, as text, under other labels', async () => {
+    const sheet = findCqrSheet(await readWorkbook(cqrFile));
+    // Row 61 "ONE TIME SET-UP CHARGE" becomes "DIE CHARGE"; option 4 moves its die charge to the
+    // not-amortized column as text; option 3 gets a print plate charge in its not-amortized column.
+    const cells = sheet.cells
+      .filter((c) => !(c.row === 61 && c.col === 76))
+      .map((c) => (c.row === 61 && c.col === 1 ? { ...c, value: 'DIE CHARGE:' } : c));
+    cells.push({ row: 61, col: 84, value: '$1,350.00' }, { row: 60, col: 67, value: 175 });
+    cells.sort((x, y) => x.row - y.row || x.col - y.col);
+    const byKey = new Map(cells.map((c) => [`${c.row}:${c.col}`, c]));
+    const cqr = parseCqr({ name: sheet.name, cells, get: (r, c) => byKey.get(`${r}:${c}`) });
+    expect(cqr.options[3].setup).toBe(1350);
+    expect(cqr.options[2].setup).toBe(1250);
+    expect(cqr.options[2].printPlate).toBe(175);
+
+    const sheets = buildSheets(cqr, choose(cqr, [{ index: 3 }, { index: 4 }]));
+    const tooling = (n: number) => sheets[n].lines.filter((l) => l.part === 'Tooling').map((l) => [l.desc, l.price]);
+    expect(tooling(0)).toEqual([
+      ['One time setup charge for A350-03', 1250],
+      ['One time print plate charge for A350-03', 175],
+    ]);
+    expect(tooling(1)).toEqual([['One time setup charge for A350-04', 1350]]);
+  });
+
   it('uses the distributor when one is listed', async () => {
     const cqr = await loadCqr();
     expect(cqr.customerSource).toBe('Distributor');
