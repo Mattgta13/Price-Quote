@@ -1,6 +1,6 @@
 // On-screen and printable copy of the quote in the "framed form" layout (design concept 6E).
 // Print / Save as PDF prints exactly this page.
-import { useCallback, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
+import { Fragment, useCallback, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
 import logoUrl from '../assets/ade-logo.jpeg';
 import { isoToUs } from '../engine/cells';
 import { LINE_ROWS, lineTotal, usedLines, type QuoteDoc } from '../engine/quote';
@@ -110,6 +110,8 @@ export function QuotePreview({ doc, widths, onWidths, head, onHead, highlights =
   const [dragging, setDragging] = useState<string | null>(null);
   const table = useRef<HTMLTableElement>(null);
   const sections = useRef<HTMLDivElement>(null);
+  /** Where each line-item column ends (page px from the table's left), for the full-height handles */
+  const [edges, setEdges] = useState<number[]>([]);
 
   useLayoutEffect(() => {
     const el = outer.current;
@@ -122,6 +124,21 @@ export function QuotePreview({ doc, widths, onWidths, head, onHead, highlights =
     if (page.current) ro.observe(page.current);
     return () => ro.disconnect();
   }, []);
+
+  // Measure the column borders after every layout change (widths, text, zoom)
+  useLayoutEffect(() => {
+    const t = table.current;
+    if (!t) return;
+    const measure = () => {
+      const ths = [...t.querySelectorAll<HTMLElement>('thead th')];
+      const next = ths.slice(0, -1).map((th) => th.offsetLeft + th.offsetWidth);
+      setEdges((prev) => (prev.length === next.length && prev.every((v, i) => v === next[i]) ? prev : next));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(t);
+    return () => ro.disconnect();
+  });
 
   /**
    * Shared pointer handling for every drag handle: dx (in page px, clamped to [lo, hi]) goes to
@@ -252,8 +269,9 @@ export function QuotePreview({ doc, widths, onWidths, head, onHead, highlights =
       onDoubleClick={onReset}
     />
   );
-  const grip = (i: number) =>
-    handle(`li${i}`, dragLine(i), () => onWidths(DEFAULT_WIDTHS, true), 'Drag to resize · double-click to reset all columns');
+  /** A line-item column border: the full height of the items section, header to comments */
+  const grip = (i: number, x: number) =>
+    handle(`li${i}`, dragLine(i), () => onWidths(DEFAULT_WIDTHS, true), 'Drag to resize · double-click to reset all columns', x);
   const resetSections = () => onHead({ ...head, sections: null }, true);
   const resetTitle = () => onHead({ ...head, titleW: DEFAULT_HEAD.titleW, infoLabelW: DEFAULT_HEAD.infoLabelW }, true);
 
@@ -374,12 +392,12 @@ export function QuotePreview({ doc, widths, onWidths, head, onHead, highlights =
                 </colgroup>
                 <thead>
                   <tr>
-                    <th>Part number{grip(0)}</th>
-                    <th className="n">Unit{grip(1)}</th>
-                    <th>Description{grip(2)}</th>
-                    <th className="r n">Qty{grip(3)}</th>
-                    <th className="r n">Price{grip(4)}</th>
-                    <th className="n">Terms{grip(5)}</th>
+                    <th>Part number</th>
+                    <th className="n">Unit</th>
+                    <th>Description</th>
+                    <th className="r n">Qty</th>
+                    <th className="r n">Price</th>
+                    <th className="n">Terms</th>
                     <th className="r">Total</th>
                   </tr>
                 </thead>
@@ -406,6 +424,9 @@ export function QuotePreview({ doc, widths, onWidths, head, onHead, highlights =
                   </tr>
                 </tbody>
               </table>
+              {edges.map((x, i) => (
+                <Fragment key={i}>{grip(i, x)}</Fragment>
+              ))}
             </div>
 
             <div className="qp-sec qp-bottom">
