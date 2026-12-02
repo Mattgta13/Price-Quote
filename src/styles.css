@@ -483,7 +483,7 @@ textarea:focus {
   --qink: #0c3f70;
   width: 816px;
   min-height: 1056px;
-  padding: 36px 40px 32px;
+  padding: 18px 20px 16px;
   display: flex;
   flex-direction: column;
   background: #fff;
@@ -751,9 +751,11 @@ textarea:focus {
 }
 
 /* ---- Print: just the quote page ---- */
+/* Zero page margin leaves the browser no room for its date / title / URL / page-number
+   header and footer; the white border is the .page padding instead. */
 @page {
   size: letter portrait;
-  margin: 0.5in;
+  margin: 0;
 }
 @media print {
   html,
@@ -782,9 +784,9 @@ textarea:focus {
     width: auto !important;
   }
   .page {
-    width: 7.5in;
-    min-height: 9.9in;
-    padding: 0;
+    width: 8.5in;
+    min-height: 10.95in;
+    padding: 0.25in;
     box-shadow: none;
   }
   * {
