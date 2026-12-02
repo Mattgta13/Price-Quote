@@ -97,9 +97,28 @@ describe('CQR reader', () => {
     });
   });
 
-  it('splits addresses', () => {
-    expect(splitAddress('2141 N. Williams Ave.        Portland, OR 97227')).toEqual(['2141 N. Williams Ave.', 'Portland, OR 97227']);
-    expect(splitAddress('12 Elm St, Chicago, IL 60601')).toEqual(['12 Elm St', 'Chicago, IL 60601']);
+  it.each([
+    ['2141 N. Williams Ave.        Portland, OR 97227', '2141 N. Williams Ave.', 'Portland, OR 97227'],
+    ['12 Elm St, Chicago, IL 60601', '12 Elm St', 'Chicago, IL 60601'],
+    ['2141 N. Williams Ave. Portland, OR 97227', '2141 N. Williams Ave.', 'Portland, OR 97227'],
+    ['2141 N Williams Ave Portland OR 97227', '2141 N Williams Ave', 'Portland, OR 97227'],
+    ['1430 E. 130th Street Chicago, IL 60633-2399', '1430 E. 130th Street', 'Chicago, IL 60633-2399'],
+    ['100 Industrial Pkwy Suite 200 Elk Grove Village IL 60007', '100 Industrial Pkwy Suite 200', 'Elk Grove Village, IL 60007'],
+    ['55 Commerce Dr. Ste. 4B, Fort Worth, TX 76102', '55 Commerce Dr. Ste. 4B', 'Fort Worth, TX 76102'],
+    ['900 Main St NE Minneapolis MN 55413', '900 Main St NE', 'Minneapolis, MN 55413'],
+    ['PO Box 512 Springfield IL 62701', 'PO Box 512', 'Springfield, IL 62701'],
+    ['7 Harbor Way, San Diego, California 92101', '7 Harbor Way', 'San Diego, California 92101'],
+    ['44 King St W Toronto ON M5H 1A1', '44 King St W', 'Toronto, ON M5H 1A1'],
+    ['100 Main St.\nSpringfield, IL 62701', '100 Main St.', 'Springfield, IL 62701'],
+    ['Acme Plaza\n100 Main St.\nSpringfield, IL 62701', 'Acme Plaza, 100 Main St.', 'Springfield, IL 62701'],
+    ['100 Main St.\nSpringfield\nIL 62701', '100 Main St.', 'Springfield, IL 62701'],
+    ['3500 W. 26th St. Cicero IL. 60804', '3500 W. 26th St.', 'Cicero, IL 60804'],
+    ['100 Main St.', '100 Main St.', ''],
+    ['100 Oak Ave St. Louis MO 63101', '100 Oak Ave', 'St. Louis, MO 63101'],
+    ['100 Court St Springfield IL 62701', '100 Court St', 'Springfield, IL 62701'],
+    ['250 Center St Center Point AL 35215', '250 Center St', 'Center Point, AL 35215'],
+  ])('splits "%s"', (input, street, city) => {
+    expect(splitAddress(input)).toEqual([street, city]);
   });
 });
 

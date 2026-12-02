@@ -102,6 +102,17 @@ export function parseCqr(sheet: Sheet): CqrData {
     return undefined;
   };
   const textRight = (label: Cell | undefined, maxCol = Infinity) => txt(valueRight(label, maxCol));
+  /** Every value right of a label up to the next label, one per line (e.g. street and city in separate cells). */
+  const allRight = (label: Cell | undefined, maxCol = Infinity) => {
+    if (!label) return '';
+    const out: string[] = [];
+    for (const c of rowCells(label.row)) {
+      if (c.col <= label.col || c.col > maxCol) continue;
+      if (isLabel(txt(c))) break;
+      if (txt(c)) out.push(txt(c));
+    }
+    return out.join('\n');
+  };
 
   /** For checkbox rows: the label sitting just left of each "x" mark. */
   const checked = (row: number): string[] => {
@@ -128,7 +139,7 @@ export function parseCqr(sheet: Sheet): CqrData {
     const get = (l: string) => textRight(findLabel(l, range), dist ? Infinity : split - 1);
     return {
       company: get(dist ? 'DIST:' : 'USER:'),
-      location: get(dist ? 'DIST. LOCATION:' : 'USER LOCATION:'),
+      location: allRight(findLabel(dist ? 'DIST. LOCATION:' : 'USER LOCATION:', range), dist ? Infinity : split - 1),
       contact: get('CONTACT:'),
       mobile: get('MOBILE:'),
       office: get('OFFICE:'),
@@ -285,14 +296,118 @@ export function hasPrices(o: CqrOption, kind?: 'amortized' | 'notAmortized'): bo
   return lists.some((l) => l.some((p) => p !== null));
 }
 
-/** "2141 N. Williams Ave.      Portland, OR 97227" -> [street, city/state/zip] */
+const STATES: Record<string, string> = {
+  ALABAMA: 'AL', ALASKA: 'AK', ARIZONA: 'AZ', ARKANSAS: 'AR', CALIFORNIA: 'CA', COLORADO: 'CO',
+  CONNECTICUT: 'CT', DELAWARE: 'DE', 'DISTRICT OF COLUMBIA': 'DC', FLORIDA: 'FL', GEORGIA: 'GA',
+  HAWAII: 'HI', IDAHO: 'ID', ILLINOIS: 'IL', INDIANA: 'IN', IOWA: 'IA', KANSAS: 'KS', KENTUCKY: 'KY',
+  LOUISIANA: 'LA', MAINE: 'ME', MARYLAND: 'MD', MASSACHUSETTS: 'MA', MICHIGAN: 'MI', MINNESOTA: 'MN',
+  MISSISSIPPI: 'MS', MISSOURI: 'MO', MONTANA: 'MT', NEBRASKA: 'NE', NEVADA: 'NV', 'NEW HAMPSHIRE': 'NH',
+  'NEW JERSEY': 'NJ', 'NEW MEXICO': 'NM', 'NEW YORK': 'NY', 'NORTH CAROLINA': 'NC', 'NORTH DAKOTA': 'ND',
+  OHIO: 'OH', OKLAHOMA: 'OK', OREGON: 'OR', PENNSYLVANIA: 'PA', 'RHODE ISLAND': 'RI',
+  'SOUTH CAROLINA': 'SC', 'SOUTH DAKOTA': 'SD', TENNESSEE: 'TN', TEXAS: 'TX', UTAH: 'UT', VERMONT: 'VT',
+  VIRGINIA: 'VA', WASHINGTON: 'WA', 'WEST VIRGINIA': 'WV', WISCONSIN: 'WI', WYOMING: 'WY',
+  // Canada
+  ALBERTA: 'AB', 'BRITISH COLUMBIA': 'BC', MANITOBA: 'MB', 'NEW BRUNSWICK': 'NB', 'NOVA SCOTIA': 'NS',
+  ONTARIO: 'ON', QUEBEC: 'QC', SASKATCHEWAN: 'SK',
+};
+const STATE_CODES = new Set(Object.values(STATES));
+const STATE_NAMES = Object.keys(STATES).sort((a, b) => b.length - a.length);
+
+// Words that end the street part of an address ("... Main St", "... Industrial Pkwy")
+const STREET_TYPES =
+  'ST|STREET|AVE|AV|AVENUE|RD|ROAD|BLVD|BOULEVARD|DR|DRIVE|LN|LANE|WAY|CT|COURT|PL|PLACE|PKWY|PARKWAY|' +
+  'HWY|HIGHWAY|CIR|CIRCLE|TER|TERRACE|TRL|TRAIL|LOOP|SQ|SQUARE|PLZ|PLAZA|PIKE|XING|CROSSING|' +
+  'EXPY|EXPRESSWAY|FWY|FREEWAY|TPKE|TURNPIKE|ALY|ALLEY|CTR|BYP|BYPASS|RTE';
+// "St." that starts a city name, not a street ("... Oak Ave St. Louis, MO")
+const SAINT_CITY =
+  /^ST\.?\s+(LOUIS|PAUL|PETERS|PETERSBURG|CHARLES|CLOUD|JOSEPH|GEORGE|AUGUSTINE|JOHNS|JOHNSBURY|CLAIR|CLAIRSVILLE|MARYS|ALBANS|HELENS|ANN|ANTHONY|FRANCIS|JAMES|MATTHEWS|SIMONS|CATHARINES|ALBERT|JEROME|LAURENT|JOHN'S|THOMAS|IGNACE|CHARLES)\b/i;
+const DIRS = 'N|S|E|W|NE|NW|SE|SW|NORTH|SOUTH|EAST|WEST';
+// Unit / suite designators and the number that follows ("Suite 200", "Unit B-4", "# 12", "Bldg 3")
+const UNIT = String.raw`(?:SUITE|STE|UNIT|APT|BLDG|BUILDING|FL|FLOOR|DOCK|DEPT|RM|ROOM|#)\.?\s*#?\s*[A-Z0-9-]+`;
+
+/** Where the street part of a comma-less "street city" string ends, or -1. */
+function streetEnd(s: string): number {
+  const re = new RegExp(
+    String.raw`\b(?:${STREET_TYPES})\b\.?(?:\s+(?:${DIRS})\b\.?)?(?:,?\s+${UNIT}\b\.?)*` +
+      String.raw`|\bP\.?\s*O\.?\s*BOX\s+\d+\b(?:,?\s+${UNIT}\b\.?)*` +
+      String.raw`|${UNIT}\b\.?`,
+    'gi',
+  );
+  let end = -1;
+  for (const m of s.matchAll(re)) {
+    // Must leave something for the city, not be the very first word, and not start "St. Louis"
+    if (SAINT_CITY.test(s.slice(m.index!))) continue;
+    if (m.index! > 0 && m.index! + m[0].length < s.trim().length) end = m.index! + m[0].length;
+  }
+  return end;
+}
+
+/** Splits "... City, ST 12345" off the end of an address; null when there's no state at the end. */
+function tailCityStateZip(s: string): { before: string; state: string; zip: string } | null {
+  const t = s.trim().replace(/[.,;]+$/, '');
+  const zipRe = String.raw`(\d{5}(?:-\d{4})?|[A-Z]\d[A-Z]\s?\d[A-Z]\d)`;
+  // Two-letter code: "..., IL 60601", "... IL. 60601", "... IL"
+  let m = new RegExp(String.raw`^(?:(.*?)[\s,]+)?([A-Z]{2})\.?(?:[\s,]+${zipRe})?$`, 'i').exec(t);
+  if (m && STATE_CODES.has(m[2].toUpperCase())) return { before: m[1] ?? '', state: m[2].toUpperCase(), zip: m[3] ?? '' };
+  // Full state name: "..., Illinois 60601"
+  for (const name of STATE_NAMES) {
+    m = new RegExp(String.raw`^(?:(.*?)[\s,]+)?(${name.replace(/ /g, '\\s+')})(?:[\s,]+${zipRe})?$`, 'i').exec(t);
+    if (m) return { before: m[1] ?? '', state: m[2].replace(/\s+/g, ' '), zip: m[3] ?? '' };
+  }
+  return null;
+}
+
+const tidy = (s: string) => s.replace(/\s+/g, ' ').replace(/[\s,]+$/, '').trim();
+
+/**
+ * Splits a one-cell address into [street, "City, ST ZIP"]. Handles line breaks, wide gaps,
+ * commas, no commas at all ("2141 N Williams Ave Portland OR 97227"), suites, PO boxes, full
+ * state names and ZIP+4 / Canadian postal codes.
+ */
 export function splitAddress(s: string): [string, string] {
-  const parts = s
-    .split(/\r?\n|\s{2,}/)
+  const text = s.replace(/\r/g, '').trim();
+  if (!text) return ['', ''];
+
+  // Separate lines / cells / wide gaps: the city line is the last part that ends in a state
+  const parts = text
+    .split(/\n|\s{2,}|\t/)
     .map((p) => p.trim())
     .filter(Boolean);
-  if (parts.length >= 2) return [parts[0], parts.slice(1).join(' ')];
-  const m = /^(.*?),?\s+([A-Za-z .'-]+,\s*[A-Z]{2}\s+\d{5}(?:-\d{4})?)$/.exec(s.trim());
-  if (m) return [m[1].replace(/,$/, ''), m[2]];
-  return [s.trim(), ''];
+  if (parts.length >= 2) {
+    const last = parts.pop()!;
+    const tail = tailCityStateZip(last);
+    if (!tail) return [tidy(parts.join(', ')), tidy(last)];
+    const before = tidy(tail.before);
+    if (/\d/.test(before)) {
+      // The last line still holds part of the street ("Bldg 2" / "100 Main St Springfield, IL ...")
+      const [st, city] = splitAddress(last);
+      return [tidy([...parts, st].filter(Boolean).join(', ')), city];
+    }
+    if (before) return [tidy(parts.join(', ')), formatCity(before, tail.state, tail.zip)];
+    // "ST ZIP" alone on the last line: the city is the line before it, if that isn't the street
+    if (parts.length >= 2) {
+      const city = parts.pop()!;
+      return [tidy(parts.join(', ')), formatCity(city, tail.state, tail.zip)];
+    }
+    return splitAddress(`${parts.join(' ')} ${last}`);
+  }
+
+  const tail = tailCityStateZip(text);
+  if (!tail) return [tidy(text), ''];
+  const before = tidy(tail.before);
+  // "street, City" -> cut at the last comma
+  const comma = before.lastIndexOf(',');
+  if (comma > 0) return [tidy(before.slice(0, comma)), formatCity(before.slice(comma + 1), tail.state, tail.zip)];
+  // No comma: cut after the street type / suite / PO box
+  const end = streetEnd(before);
+  if (end > 0) return [tidy(before.slice(0, end)), formatCity(before.slice(end), tail.state, tail.zip)];
+  // Last resort: the last word is the city
+  const sp = before.lastIndexOf(' ');
+  if (sp > 0) return [tidy(before.slice(0, sp)), formatCity(before.slice(sp + 1), tail.state, tail.zip)];
+  return ['', formatCity(before, tail.state, tail.zip)];
+}
+
+function formatCity(city: string, state: string, zip: string): string {
+  const c = tidy(city.replace(/^[\s,]+/, ''));
+  return `${c ? `${c}, ` : ''}${state}${zip ? ` ${zip.toUpperCase()}` : ''}`;
 }
