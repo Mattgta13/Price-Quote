@@ -104,6 +104,7 @@ export function DetailsForm({ doc, onChange, onLinesEdited, onRebuildLines, cust
         {text('shipping', 'unit', 'Shipping unit')}
         {text('shipping', 'qtyCase', 'Quantity/case')}
         {text('shipping', 'qtyPallet', 'Quantity/pallet')}
+        {text('shipping', 'palletWeight', 'Pallet weight')}
         {text('shipping', 'freight', 'Freight charge')}
         {text('shipping', 'currency', 'Currency')}
       </div>

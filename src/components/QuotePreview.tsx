@@ -1,14 +1,10 @@
-// On-screen and printable copy of the quote, laid out like the Excel template
-// (same 11 columns A-K and row structure), so Print / Save as PDF matches it.
+// On-screen and printable copy of the quote in the "framed form" layout (design concept 6E).
+// Print / Save as PDF prints exactly this page.
 import { useLayoutEffect, useRef, useState } from 'react';
 import logoUrl from '../assets/ade-logo.jpeg';
 import { isoToUs } from '../engine/cells';
-import { LINE_ROWS, emptyLine, lineTotal, usedLines, type QuoteDoc } from '../engine/quote';
+import { LINE_ROWS, lineTotal, usedLines, type QuoteDoc } from '../engine/quote';
 import { money, qty } from '../format';
-
-// Template column widths (Excel character units), A..K
-const COLS = [16.3, 6.9, 12.7, 8.9, 10.3, 11.0, 1.1, 11.9, 9.9, 8.7, 16.4];
-const TOTAL = COLS.reduce((a, b) => a + b, 0);
 
 const PAGE_W = 816; // 8.5in at 96dpi
 
@@ -31,158 +27,156 @@ export function QuotePreview({ doc }: { doc: QuoteDoc }) {
   }, []);
 
   const lines = usedLines(doc.lines);
-  const rows = [...lines];
-  while (rows.length < LINE_ROWS) rows.push(emptyLine());
   const c = doc.customer;
   const t = doc.terms;
   const s = doc.shipping;
 
-  const boxRows: [string, string, string, string, string][] = [
-    [c.name, 'Type of Order:', t.orderType, 'Shipping Unit:', s.unit],
-    [c.company, 'Blanket Length:', t.blanketLength, 'Quantity/Case:', s.qtyCase],
-    [c.street, 'Release Quantities:', t.releaseQty, 'Quantity/Pallet:', s.qtyPallet],
-    [c.cityStZip, 'Overages/Underage’s:', t.overages, 'Freight Charge:', s.freight],
-    [c.phone, 'Initial Lead Time:', t.leadTime, 'Currency:', s.currency],
-    [c.email, 'Payment Terms:', t.payment, '', ''],
+  const info: [string, string][] = [
+    ['Date', isoToUs(doc.date)],
+    ['Expiration', isoToUs(doc.expiration)],
+    ['ADE CQR #', doc.cqrNumber],
+    ['Customer ID', doc.customerId],
   ];
-  const headRows: [string, string, string][] = [
-    ['1430 E. 130th Street', 'Expiration Date', isoToUs(doc.expiration)],
-    ['Chicago, IL 60633-2399', 'ADE CQR #', doc.cqrNumber],
-    ['Phone: 773-646-3400', 'Customer ID', doc.customerId],
-    ['Fax: 773-6463919', '', ''],
+  const terms: [string, string][] = [
+    ['Type of order', t.orderType],
+    ['Blanket length', t.blanketLength],
+    ['Release qty', t.releaseQty],
+    ['Overages', t.overages],
+    ['Lead time', t.leadTime],
+    ['Payment', t.payment],
   ];
+  const shipping: [string, string][] = [
+    ['Shipping unit', s.unit],
+    ['Qty / case', s.qtyCase],
+    ['Qty / pallet', s.qtyPallet],
+    ['Pallet weight', s.palletWeight],
+    ['Freight', s.freight],
+    ['Currency', s.currency],
+  ];
+  const kv = (rows: [string, string][]) => (
+    <div className="qp-kv">
+      {rows.map(([k, v]) => (
+        <div key={k}>
+          <span className="k">{k}:</span>
+          <span>{v || '—'}</span>
+        </div>
+      ))}
+    </div>
+  );
 
   return (
     <div className="preview-outer" ref={outer} style={{ height: height * scale + 32 }}>
       <div className="preview-scale" style={{ transform: `scale(${scale})` }}>
         <div className="page" ref={page}>
-          <table className="q">
-            <colgroup>
-              {COLS.map((w, i) => (
-                <col key={i} style={{ width: `${(w / TOTAL) * 100}%` }} />
-              ))}
-            </colgroup>
-            <tbody>
-              <tr className="r-title">
-                <td colSpan={6} rowSpan={2} className="logo-cell">
-                  <img src={logoUrl} alt="ADE, Inc. — Packaging For What's Fragile in Your World" />
-                </td>
-                <td colSpan={5} className="title">
-                  PRICE QUOTE
-                </td>
-              </tr>
-              <tr>
-                <td />
-                <td />
-                <td colSpan={2} className="hlabel">
-                  Date
-                </td>
-                <td className="hbox tint">{isoToUs(doc.date)}</td>
-              </tr>
-              {headRows.map(([a, label, v], i) => (
-                <tr key={i}>
-                  <td colSpan={8}>{a}</td>
-                  <td colSpan={2} className="hlabel">
-                    {label}
-                  </td>
-                  <td className={label ? `hbox ${i === 0 ? 'tint' : ''}` : ''}>{v}</td>
-                </tr>
-              ))}
-              <tr className="gap">
-                <td colSpan={11} />
-              </tr>
-              <tr>
-                <td colSpan={3} className="bar">
-                  CUSTOMER
-                </td>
-                <td colSpan={3} className="bar">
-                  TERMS
-                </td>
-                <td colSpan={2} />
-                <td colSpan={3} className="bar">
-                  SHIPPING DETAILS
-                </td>
-              </tr>
-              {boxRows.map(([cust, tl, tv, sl, sv], i) => (
-                <tr key={i}>
-                  <td colSpan={3} className="clip">
-                    {cust}
-                  </td>
-                  <td colSpan={2} className="spill">{tl}</td>
-                  <td className="ar">{tv}</td>
-                  <td colSpan={2} />
-                  <td colSpan={2}>{sl}</td>
-                  <td>{sv}</td>
-                </tr>
-              ))}
-              <tr className="gap">
-                <td colSpan={11} />
-              </tr>
-              <tr className="thead">
-                <td>PART NUMBER</td>
-                <td>UNIT</td>
-                <td colSpan={5} className="ac">
-                  DESCRIPTION
-                </td>
-                <td className="ac">QTY</td>
-                <td className="ac">UNIT PRICE</td>
-                <td className="ac">TERMS</td>
-                <td className="ac">TOTAL AMOUNT</td>
-              </tr>
-              {rows.map((l, i) => (
-                <tr key={i} className={`li ${i === rows.length - 1 ? 'last' : ''} ${i >= LINE_ROWS ? 'overflow' : ''}`}>
-                  <td>{l.part}</td>
-                  <td className="ac">{l.unit}</td>
-                  <td colSpan={5} className="clip">
-                    {l.desc}
-                  </td>
-                  <td className="ar">{qty(l.qty)}</td>
-                  <td className="ar">{money(l.price)}</td>
-                  <td className="ac">{l.terms}</td>
-                  <td className="ar total">{money(lineTotal(l))}</td>
-                </tr>
-              ))}
-              <tr className="gap">
-                <td colSpan={11} />
-              </tr>
-              <tr>
-                <td colSpan={8} className="bar">
-                  TERMS OF SALE AND OTHER COMMENTS
-                </td>
-                <td colSpan={3} />
-              </tr>
-              <tr>
-                <td colSpan={8} className="comments-box">
-                  {doc.comments}
-                </td>
-                <td colSpan={3} />
-              </tr>
-              <tr className="bar-row">
-                <td colSpan={11} />
-              </tr>
-              <tr>
-                <td colSpan={11} className="thanks">
-                  Thank you for the opportunity to quote!
-                </td>
-              </tr>
-              <tr>
-                <td colSpan={11} className="contact">
-                  Should you have any questions concerning this quote, please contact Matt LeRoy 773-646-3400 Ext. 245
-                </td>
-              </tr>
-              <tr>
-                <td colSpan={11} className="footer rule">
-                  ADE,Inc. | 1430 E. 130th Street | Chicago, IL 60633-2399
-                </td>
-              </tr>
-              <tr>
-                <td colSpan={11} className="footer">
-                  Tel: 1-773-646-3400&nbsp;&nbsp;&nbsp; Fax: 1-773-646-3919&nbsp;&nbsp;Email: mleroy@ade-usa.com&nbsp;&nbsp;Website:
-                  www.ade-usa.com
-                </td>
-              </tr>
-            </tbody>
-          </table>
+          <div className="qp-frame">
+            <div className="qp-head">
+              <div className="qp-brand">
+                <img src={logoUrl} alt="ADE, Inc. — Packaging For What's Fragile in Your World" />
+                <div>
+                  1430 E. 130th Street · Chicago, IL 60633-2399
+                  <br />
+                  Phone 773-646-3400 · Fax 773-646-3919
+                </div>
+              </div>
+              <div className="qp-titleblock">
+                <div className="qp-title">PRICE QUOTE</div>
+                <div className="qp-info">
+                  {info.map(([k, v]) => (
+                    <div key={k}>
+                      <span className="k">{k}</span>
+                      <span className="v">{v}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="qp-sec qp-cols">
+              <div>
+                <div className="qp-tab">Customer</div>
+                <div className="qp-cell">
+                  {[c.name, c.company, c.street, c.cityStZip, c.phone, c.email].map((v, i) => (
+                    <div key={i}>{v || ' '}</div>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <div className="qp-tab">Terms</div>
+                <div className="qp-cell">{kv(terms)}</div>
+              </div>
+              <div>
+                <div className="qp-tab">Shipping details</div>
+                <div className="qp-cell">{kv(shipping)}</div>
+              </div>
+            </div>
+
+            <div className="qp-sec qp-items" style={{ minHeight: 40 + lines.length * 19 }}>
+              <table className="qp-li">
+                <colgroup>
+                  <col style={{ width: 100 }} />
+                  <col style={{ width: 40 }} />
+                  <col />
+                  <col style={{ width: 48 }} />
+                  <col style={{ width: 70 }} />
+                  <col style={{ width: 50 }} />
+                  <col style={{ width: 90 }} />
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th>Part number</th>
+                    <th className="n">Unit</th>
+                    <th>Description</th>
+                    <th className="r n">Qty</th>
+                    <th className="r n">Price</th>
+                    <th className="n">Terms</th>
+                    <th className="r">Total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {lines.map((l, i) => (
+                    <tr key={i} className={`row ${i >= LINE_ROWS ? 'overflow' : ''}`}>
+                      <td className="part">{l.part}</td>
+                      <td className="n">{l.unit}</td>
+                      <td className={i > 0 && l.part ? 'desc first' : 'desc'}>{l.desc}</td>
+                      <td className="r n">{qty(l.qty)}</td>
+                      <td className="r n">{money(l.price)}</td>
+                      <td className="n">{l.terms}</td>
+                      <td className="r tot">{money(lineTotal(l))}</td>
+                    </tr>
+                  ))}
+                  <tr className="fill">
+                    <td />
+                    <td />
+                    <td />
+                    <td />
+                    <td />
+                    <td />
+                    <td className="tot" />
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div className="qp-sec qp-bottom">
+              <div className="qp-comments">
+                <div className="qp-lab">Terms of sale and other comments</div>
+                <div className="body">{doc.comments}</div>
+              </div>
+              <div className="qp-thanks">
+                <div className="big">Thank you for the opportunity to quote!</div>
+                <div className="small">
+                  Questions? Contact Matt LeRoy
+                  <br />
+                  773-646-3400 Ext. 245
+                </div>
+              </div>
+            </div>
+
+            <div className="qp-foot">
+              ADE, Inc. · 1430 E. 130th Street · Chicago, IL 60633-2399 · Tel 1-773-646-3400 · mleroy@ade-usa.com ·
+              www.ade-usa.com
+            </div>
+          </div>
         </div>
       </div>
     </div>

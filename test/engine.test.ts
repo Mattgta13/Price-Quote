@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import JSZip from 'jszip';
 import { readWorkbook, type Sheet } from '../src/engine/xlsxRead';
 import { findCqrSheet, parseCqr, splitAddress } from '../src/engine/cqr';
-import { buildQuote, defaultChoice, type OptionChoice } from '../src/engine/quote';
+import { buildQuote, defaultChoice, palletWeight, type OptionChoice } from '../src/engine/quote';
 import { fillTemplate } from '../src/engine/fill';
 import { splitAddr } from '../src/engine/cells';
 
@@ -135,6 +135,19 @@ describe('quote builder', () => {
     expect(q.lines[0].part).toBe('115-SS-A35002');
     expect(q.lines.filter((l) => l.part === 'A350-04')).toHaveLength(1);
     expect(q.lines.filter((l) => l.part === 'Tooling')).toHaveLength(2);
+  });
+});
+
+describe('pallet weight', () => {
+  it('takes the weight line from the first chosen option that has one', async () => {
+    const cqr = await loadCqr();
+    const opts = cqr.options.map((o, i) =>
+      i === 1 ? { ...o, extra: [{ label: 'PALLET WEIGHT', value: '850 lbs' }] } : { ...o, extra: [] },
+    );
+    const withWeight = { ...cqr, options: opts };
+    const pick = (idx: number[]) => choose(withWeight, idx.map((index) => ({ index })));
+    expect(palletWeight(withWeight, pick([opts[0].index]))).toBe('');
+    expect(palletWeight(withWeight, pick([opts[0].index, opts[1].index]))).toBe('850 lbs');
   });
 });
 

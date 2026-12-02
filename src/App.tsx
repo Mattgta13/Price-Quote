@@ -33,7 +33,7 @@ function blankDoc(): QuoteDoc {
     customerId: '',
     customer: { name: '', company: '', street: '', cityStZip: '', phone: '', email: '' },
     terms: { orderType: '', blanketLength: '', releaseQty: '', overages: '', leadTime: '', payment: 'TBD' },
-    shipping: { unit: '', qtyCase: '', qtyPallet: '', freight: 'Not Included', currency: 'USD' },
+    shipping: { unit: '', qtyCase: '', qtyPallet: '', palletWeight: '', freight: 'Not Included', currency: 'USD' },
     lines: [],
     comments: TOOLING_COMMENT,
   };

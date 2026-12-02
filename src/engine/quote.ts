@@ -55,6 +55,7 @@ export interface QuoteDoc {
     unit: string;
     qtyCase: string;
     qtyPallet: string;
+    palletWeight: string;
     freight: string;
     currency: string;
   };
@@ -194,12 +195,23 @@ export function buildQuote(cqr: CqrData, choices: OptionChoice[], customerId = '
       unit: cqr.shipUnit,
       qtyCase: '',
       qtyPallet: cqr.palletized ? 'As noted' : '',
+      palletWeight: palletWeight(cqr, choices),
       freight: 'Not Included',
       currency: 'USD',
     },
     lines: buildLines(cqr, choices),
     comments: defaultComments(cqr),
   };
+}
+
+/** Weight from the first chosen option whose CQR shows a weight line, else "". */
+export function palletWeight(cqr: CqrData, choices: OptionChoice[]): string {
+  for (const c of choices.filter((ch) => ch.include)) {
+    const opt = cqr.options.find((o) => o.index === c.index);
+    const w = opt?.extra.find((e) => /WEIGHT|\bWT\b/i.test(e.label));
+    if (w?.value) return w.value;
+  }
+  return '';
 }
 
 /** Lines with trailing blank rows dropped. */

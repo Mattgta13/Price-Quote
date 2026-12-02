@@ -160,6 +160,9 @@ export async function fillTemplate(template: ArrayBuffer | Uint8Array, q: QuoteD
   );
   const s = q.shipping;
   [s.unit, s.qtyCase, s.qtyPallet, s.freight, s.currency].forEach((v, i) => sheet.set(`K${9 + i}`, text(v)));
+  // The template's sixth shipping row is empty: pallet weight goes there.
+  sheet.set('I14', text(s.palletWeight ? 'Pallet Weight:' : ''), sheet.styleOf('I13'));
+  sheet.set('K14', text(s.palletWeight), sheet.styleOf('K13'));
 
   // ---- Line items ----
   // Same widths as the finished example: narrower Qty/Unit Price, wider Terms so "TERMS" fits.
