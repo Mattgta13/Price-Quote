@@ -6,7 +6,7 @@ import { DropZone } from './components/DropZone';
 import { OptionCards } from './components/OptionCards';
 import { DetailsForm } from './components/DetailsForm';
 import { LinesEditor } from './components/LinesEditor';
-import { QuotePreview, useColumnWidths } from './components/QuotePreview';
+import { QuotePreview, useColumnWidths, useHeadLayout } from './components/QuotePreview';
 import { readWorkbook } from './engine/xlsxRead';
 import { findCqrSheet, hasPrices, parseCqr, type CqrData } from './engine/cqr';
 import { fillTemplate } from './engine/fill';
@@ -66,6 +66,7 @@ export function App() {
   const [view, setView] = useState<'edit' | 'preview'>('edit');
   const [formWidth, setFormWidth, resetFormWidth] = useFormWidth();
   const [colWidths, setColWidths] = useColumnWidths();
+  const [headLayout, setHeadLayout] = useHeadLayout();
 
   const load = useCallback(async (name: string, data: ArrayBuffer) => {
     setError(null);
@@ -294,11 +295,11 @@ export function App() {
                       Excel
                     </button>
                   </div>
-                  <QuotePreview doc={{ ...doc, lines: s.lines }} widths={colWidths} onWidths={setColWidths} />
+                  <QuotePreview doc={{ ...doc, lines: s.lines }} widths={colWidths} onWidths={setColWidths} head={headLayout} onHead={setHeadLayout} />
                 </div>
               ))
             ) : (
-              <QuotePreview doc={{ ...doc, lines: [] }} widths={colWidths} onWidths={setColWidths} />
+              <QuotePreview doc={{ ...doc, lines: [] }} widths={colWidths} onWidths={setColWidths} head={headLayout} onHead={setHeadLayout} />
             )}
           </div>
         </section>

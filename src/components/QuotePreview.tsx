@@ -43,19 +43,64 @@ export function useColumnWidths(): [Widths, (w: Widths, save?: boolean) => void]
   return [widths, set];
 }
 
+/** Adjustable widths in the top half of the sheet, in page px. */
+export interface HeadLayout {
+  /** Customer and Terms column widths; Shipping details takes the rest. null = equal thirds. */
+  sections: [number, number] | null;
+  /** Width of the PRICE QUOTE block */
+  titleW: number;
+  /** Label column (Date, Expiration, ...) inside the PRICE QUOTE block */
+  infoLabelW: number;
+}
+const DEFAULT_HEAD: HeadLayout = { sections: null, titleW: 290, infoLabelW: 110 };
+const HEAD_KEY = 'price-quote.headLayout';
+const MIN_SECTION = 120;
+
+function loadHead(): HeadLayout {
+  try {
+    const h = JSON.parse(localStorage.getItem(HEAD_KEY) ?? 'null');
+    if (h && typeof h.titleW === 'number' && typeof h.infoLabelW === 'number') {
+      const ok = h.sections === null || (Array.isArray(h.sections) && h.sections.length === 2);
+      if (ok) return h;
+    }
+  } catch {
+    /* fall through to defaults */
+  }
+  return DEFAULT_HEAD;
+}
+
+/** Header / section widths shared by every sheet, remembered in this browser. */
+export function useHeadLayout(): [HeadLayout, (h: HeadLayout, save?: boolean) => void] {
+  const [head, setHead] = useState<HeadLayout>(loadHead);
+  const set = useCallback((h: HeadLayout, save = false) => {
+    setHead(h);
+    if (save) {
+      try {
+        localStorage.setItem(HEAD_KEY, JSON.stringify(h));
+      } catch {
+        /* storage unavailable: layout just won't be remembered */
+      }
+    }
+  }, []);
+  return [head, set];
+}
+
 interface Props {
   doc: QuoteDoc;
   widths: Widths;
   onWidths: (w: Widths, save?: boolean) => void;
+  head: HeadLayout;
+  onHead: (h: HeadLayout, save?: boolean) => void;
 }
 
-export function QuotePreview({ doc, widths, onWidths }: Props) {
+export function QuotePreview({ doc, widths, onWidths, head, onHead }: Props) {
   const outer = useRef<HTMLDivElement>(null);
   const page = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
   const [height, setHeight] = useState(1056);
-  const [dragging, setDragging] = useState<number | null>(null);
+  const [dragging, setDragging] = useState<string | null>(null);
   const table = useRef<HTMLTableElement>(null);
+  const sections = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
     const el = outer.current;
@@ -70,56 +115,118 @@ export function QuotePreview({ doc, widths, onWidths }: Props) {
   }, []);
 
   /**
-   * Drag the border between column i and i+1. Like a spreadsheet, only one column changes size:
-   * left of Description it's the column on the border's left, right of Description the one on
-   * its right. Description gives or takes the difference, so the table width never changes.
+   * Shared pointer handling for every drag handle: dx (in page px, clamped to [lo, hi]) goes to
+   * `apply` while dragging, then `done` runs once to save.
    */
-  const startDrag = (i: number) => (e: PointerEvent<HTMLDivElement>) => {
+  const beginDrag = (
+    id: string,
+    e: PointerEvent<HTMLDivElement>,
+    lo: number,
+    hi: number,
+    apply: (dx: number) => void,
+    done: () => void,
+  ) => {
     e.preventDefault();
     const grip = e.currentTarget;
     grip.setPointerCapture(e.pointerId);
-    const start = [...widths];
-    const descIdx = start.indexOf(null);
-    const fixed = start.reduce<number>((a, w) => a + (w ?? 0), 0);
-    const desc = (table.current?.offsetWidth ?? PAGE_W) - fixed;
     const x0 = e.clientX;
-    const col = i < descIdx ? i : i + 1;
-    const sign = i < descIdx ? 1 : -1;
-    const base = start[col] ?? 0;
-    // Column grows by sign*dx and Description shrinks by the same
-    const lo = sign > 0 ? MIN_COL - base : -(desc - MIN_DESC);
-    const hi = sign > 0 ? desc - MIN_DESC : base - MIN_COL;
-    let latest = start;
-    setDragging(i);
-    const move = (ev: globalThis.PointerEvent) => {
-      const dx = Math.min(hi, Math.max(lo, (ev.clientX - x0) / scale));
-      const next = [...start];
-      next[col] = Math.round(base + sign * dx);
-      latest = next;
-      onWidths(next);
-    };
+    setDragging(id);
+    const move = (ev: globalThis.PointerEvent) => apply(Math.min(hi, Math.max(lo, (ev.clientX - x0) / scale)));
     const up = () => {
       grip.removeEventListener('pointermove', move);
       grip.removeEventListener('pointerup', up);
       grip.removeEventListener('pointercancel', up);
       setDragging(null);
-      onWidths(latest, true);
+      done();
     };
     grip.addEventListener('pointermove', move);
     grip.addEventListener('pointerup', up);
     grip.addEventListener('pointercancel', up);
   };
-  const resetWidths = () => onWidths(DEFAULT_WIDTHS, true);
+
+  /**
+   * Line items: drag the border between column i and i+1. Like a spreadsheet, only one column
+   * changes size: left of Description it's the column on the border's left, right of Description
+   * the one on its right. Description gives or takes the difference.
+   */
+  const dragLine = (i: number) => (e: PointerEvent<HTMLDivElement>) => {
+    const start = [...widths];
+    const descIdx = start.indexOf(null);
+    const fixed = start.reduce<number>((a, w) => a + (w ?? 0), 0);
+    const desc = (table.current?.offsetWidth ?? PAGE_W) - fixed;
+    const col = i < descIdx ? i : i + 1;
+    const sign = i < descIdx ? 1 : -1;
+    const base = start[col] ?? 0;
+    const lo = sign > 0 ? MIN_COL - base : -(desc - MIN_DESC);
+    const hi = sign > 0 ? desc - MIN_DESC : base - MIN_COL;
+    let latest = start;
+    beginDrag(`li${i}`, e, lo, hi, (dx) => {
+      latest = [...start];
+      latest[col] = Math.round(base + sign * dx);
+      onWidths(latest);
+    }, () => onWidths(latest, true));
+  };
+
+  /** Customer | Terms | Shipping: the border moves, its two neighbours trade width. */
+  const dragSection = (i: 0 | 1) => (e: PointerEvent<HTMLDivElement>) => {
+    const cols = [...(sections.current?.children ?? [])].map((el) => (el as HTMLElement).offsetWidth);
+    const total = cols.reduce((a, w) => a + w, 0);
+    const start: [number, number] = head.sections ?? [cols[0], cols[1]];
+    const third = total - start[0] - start[1];
+    const left = start[i];
+    const right = i === 0 ? start[1] : third;
+    let latest = head;
+    beginDrag(`sec${i}`, e, MIN_SECTION - left, right - MIN_SECTION, (dx) => {
+      const next: [number, number] = [...start];
+      next[i] = Math.round(left + dx);
+      if (i === 0) next[1] = Math.round(start[1] - dx);
+      latest = { ...head, sections: next };
+      onHead(latest);
+    }, () => onHead(latest, true));
+  };
+
+  /** Left edge of the PRICE QUOTE block: dragging left widens it. */
+  const dragTitle = (e: PointerEvent<HTMLDivElement>) => {
+    const base = head.titleW;
+    const minW = Math.max(200, head.infoLabelW + 60);
+    let latest = head;
+    beginDrag('title', e, base - 520, base - minW, (dx) => {
+      latest = { ...head, titleW: Math.round(base - dx) };
+      onHead(latest);
+    }, () => onHead(latest, true));
+  };
+
+  /** Divider between the labels and values in the PRICE QUOTE block. */
+  const dragInfo = (e: PointerEvent<HTMLDivElement>) => {
+    const base = head.infoLabelW;
+    let latest = head;
+    beginDrag('info', e, 60 - base, head.titleW - 60 - base, (dx) => {
+      latest = { ...head, infoLabelW: Math.round(base + dx) };
+      onHead(latest);
+    }, () => onHead(latest, true));
+  };
+
   const gripW = Math.max(12, Math.round(12 / scale));
-  const grip = (i: number) => (
+  /** A drag handle; by default it sits on its parent's right edge. */
+  const handle = (
+    id: string,
+    onDown: (e: PointerEvent<HTMLDivElement>) => void,
+    onReset: () => void,
+    title: string,
+    at?: number,
+  ) => (
     <div
-      className={`qp-grip ${dragging === i ? 'active' : ''}`}
-      style={{ width: gripW, right: -gripW / 2 }}
-      title="Drag to resize · double-click to reset all columns"
-      onPointerDown={startDrag(i)}
-      onDoubleClick={resetWidths}
+      className={`qp-grip ${dragging === id ? 'active' : ''}`}
+      style={at === undefined ? { width: gripW, right: -gripW / 2 } : { width: gripW, left: at - gripW / 2, right: 'auto' }}
+      title={title}
+      onPointerDown={onDown}
+      onDoubleClick={onReset}
     />
   );
+  const grip = (i: number) =>
+    handle(`li${i}`, dragLine(i), () => onWidths(DEFAULT_WIDTHS, true), 'Drag to resize · double-click to reset all columns');
+  const resetSections = () => onHead({ ...head, sections: null }, true);
+  const resetTitle = () => onHead({ ...head, titleW: DEFAULT_HEAD.titleW, infoLabelW: DEFAULT_HEAD.infoLabelW }, true);
 
   const lines = usedLines(doc.lines);
   const c = doc.customer;
@@ -173,11 +280,13 @@ export function QuotePreview({ doc, widths, onWidths }: Props) {
                   Phone 773-646-3400 · Fax 773-646-3919
                 </div>
               </div>
-              <div className="qp-titleblock">
+              <div className="qp-titleblock" style={{ width: head.titleW }}>
+                {handle('title', dragTitle, resetTitle, 'Drag to resize the PRICE QUOTE block · double-click to reset', 0)}
                 <div className="qp-title">PRICE QUOTE</div>
                 <div className="qp-info">
+                  {handle('info', dragInfo, resetTitle, 'Drag to resize · double-click to reset', head.infoLabelW)}
                   {info.map(([k, v]) => (
-                    <div key={k}>
+                    <div key={k} style={{ gridTemplateColumns: `${head.infoLabelW}px 1fr` }}>
                       <span className="k">{k}</span>
                       <span className="v">{v}</span>
                     </div>
@@ -186,8 +295,13 @@ export function QuotePreview({ doc, widths, onWidths }: Props) {
               </div>
             </div>
 
-            <div className="qp-sec qp-cols">
+            <div
+              className="qp-sec qp-cols"
+              ref={sections}
+              style={head.sections ? { gridTemplateColumns: `${head.sections[0]}px ${head.sections[1]}px minmax(0, 1fr)` } : undefined}
+            >
               <div>
+                {handle('sec0', dragSection(0), resetSections, 'Drag to resize · double-click to reset')}
                 <div className="qp-tab">Customer</div>
                 <div className="qp-cell">
                   {[c.name, c.company, c.street, c.cityStZip, c.phone, c.email].map((v, i) => (
@@ -196,6 +310,7 @@ export function QuotePreview({ doc, widths, onWidths }: Props) {
                 </div>
               </div>
               <div>
+                {handle('sec1', dragSection(1), resetSections, 'Drag to resize · double-click to reset')}
                 <div className="qp-tab">Terms</div>
                 <div className="qp-cell">{kv(terms)}</div>
               </div>
