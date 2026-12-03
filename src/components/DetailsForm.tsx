@@ -90,6 +90,13 @@ export function DetailsForm({ doc, onChange, customerSource, children }: Props) 
         <Field label="Name">
           <input value={doc.sales.name} onChange={(e) => onChange({ ...doc, sales: { ...doc.sales, name: e.target.value } })} />
         </Field>
+        <Field label="Direct phone">
+          <input
+            placeholder="Blank: main line + extension"
+            value={doc.sales.phone ?? ''}
+            onChange={(e) => onChange({ ...doc, sales: { ...doc.sales, phone: e.target.value } })}
+          />
+        </Field>
         <Field label="Extension">
           <input value={doc.sales.ext} onChange={(e) => onChange({ ...doc, sales: { ...doc.sales, ext: e.target.value } })} />
         </Field>

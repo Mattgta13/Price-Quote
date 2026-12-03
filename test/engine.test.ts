@@ -6,7 +6,7 @@ import { findCqrSheet, parseCqr, polyFilm, splitAddress, splitSuite } from '../s
 import { addToPrice, defaultDescLines, doubleStackFrom, buildLines, buildQuote, buildSheets, defaultChoice, orderTypeFor, sheetDoc, shippingFor, TOOLING_COMMENT, type OptionChoice, type QuoteLine } from '../src/engine/quote';
 import { fillTemplate } from '../src/engine/fill';
 import { splitAddr } from '../src/engine/cells';
-import { salesPersonFor } from '../src/engine/sales';
+import { salesPersonFor, salesPhone } from '../src/engine/sales';
 import { partNumberFor } from '../src/engine/partNumber';
 import { looksLikeCqrText, sheetFromPaste, splitTsv } from '../src/engine/pastedCells';
 
@@ -451,17 +451,29 @@ describe('sales person', () => {
   it('reads Submitted by from the CQR', async () => {
     const cqr = await loadCqr();
     expect(cqr.submittedBy).toBe('Matt LeRoy (MDL)');
-    expect(buildQuote(cqr, choose(cqr, [{ index: 4 }])).sales).toEqual({ name: 'Matt LeRoy', ext: '245', email: 'mleroy@ade-usa.com' });
+    expect(buildQuote(cqr, choose(cqr, [{ index: 4 }])).sales).toEqual({ name: 'Matt LeRoy', ext: '245', phone: '', email: 'mleroy@ade-usa.com' });
   });
   it.each([
-    ['Matt LeRoy (MDL)', 'Matt LeRoy', '245', 'mleroy@ade-usa.com'],
-    ['Mike Jones (MJ)', 'Mike Jones', '230', 'mjones@ade-usa.com'],
-    ['Michael Jones', 'Michael Jones', '230', 'mjones@ade-usa.com'],
-    ['Mike', 'Mike', '230', ''],
-    ['Pat Other', 'Pat Other', '', 'pother@ade-usa.com'],
-    ['', 'Matt LeRoy', '245', 'mleroy@ade-usa.com'],
-  ])('%j → %s ext %s', (by, name, ext, email) => {
-    expect(salesPersonFor(by)).toEqual({ name, ext, email });
+    ['Matt LeRoy (MDL)', 'Matt LeRoy', '245', '', 'mleroy@ade-usa.com'],
+    ['Mike Jones (MJ)', 'Mike Jones', '', '773-587-6836', 'mjones@ade-usa.com'],
+    ['Michael Jones', 'Michael Jones', '', '773-587-6836', 'mjones@ade-usa.com'],
+    ['Mike', 'Mike', '', '773-587-6836', ''],
+    ['Pat Other', 'Pat Other', '', '', 'pother@ade-usa.com'],
+    ['', 'Matt LeRoy', '245', '', 'mleroy@ade-usa.com'],
+  ])('%j → %s ext %s phone %s', (by, name, ext, phone, email) => {
+    expect(salesPersonFor(by)).toEqual({ name, ext, phone, email });
+  });
+  it("uses Mike's own lead time, otherwise the CQR's", async () => {
+    const cqr = await loadCqr();
+    expect(cqr.leadTime).not.toBe('');
+    expect(buildQuote(cqr, choose(cqr, [{ index: 4 }])).terms.leadTime).toBe(cqr.leadTime);
+    const mike = { ...cqr, submittedBy: 'Mike Jones (MJ)' };
+    expect(buildQuote(mike, choose(mike, [{ index: 4 }])).terms.leadTime).toBe('25-35 Business Days');
+  });
+  it('shows a direct number alone, else the main line with any extension', () => {
+    expect(salesPhone(salesPersonFor('Mike Jones'))).toBe('773-587-6836');
+    expect(salesPhone(salesPersonFor('Matt LeRoy'))).toBe('773-646-3400 Ext. 245');
+    expect(salesPhone(salesPersonFor('Pat Other'))).toBe('773-646-3400');
   });
 });
 
@@ -579,9 +591,9 @@ describe('template filler', () => {
   it('puts the sales person in the contact line and footer email', async () => {
     const cqr = await loadCqr();
     const q = buildQuote(cqr, choose(cqr, [{ index: 4 }]));
-    q.sales = { name: 'Mike Jones', ext: '230', email: 'mjones@ade-usa.com' };
+    q.sales = salesPersonFor('Mike Jones');
     const sheet = (await readWorkbook(await fillTemplate(templateFile, q))).find((s) => s.name === 'Quote')!;
-    expect(val(sheet, 'A49')).toBe('Should you have any questions concerning this quote, please contact Mike Jones 773-646-3400 Ext. 230');
+    expect(val(sheet, 'A49')).toBe('Should you have any questions concerning this quote, please contact Mike Jones 773-587-6836');
     expect(val(sheet, 'A52')).toBe('Tel: 1-773-646-3400    Fax: 1-773-646-3919  Email: mjones@ade-usa.com  Website: www.ade-usa.com');
   });
 

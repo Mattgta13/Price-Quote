@@ -1,7 +1,7 @@
 // Turns CQR data plus the user's option choices into a quote document.
 import { addDays, todayIso } from './cells';
 import { hasPrices, type CqrData, type CqrOption } from './cqr';
-import { salesPersonFor, type SalesPerson } from './sales';
+import { salesLeadTime, salesPersonFor, type SalesPerson } from './sales';
 import { isTwoPieceSuspension } from './partNumber';
 
 /** Line-item rows available on the quote template (rows 17-34). */
@@ -381,7 +381,7 @@ export function buildQuote(cqr: CqrData, choices: OptionChoice[], customerId = '
       blanketLength: '',
       releaseQty: '',
       overages: cqr.overages,
-      leadTime: cqr.leadTime,
+      leadTime: salesLeadTime(cqr.submittedBy) || cqr.leadTime,
       payment: 'TBD',
       currency: 'USD',
     },
