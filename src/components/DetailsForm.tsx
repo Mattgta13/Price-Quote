@@ -4,8 +4,6 @@ import type { QuoteDoc } from '../engine/quote';
 interface Props {
   doc: QuoteDoc;
   onChange: (doc: QuoteDoc) => void;
-  /** The per-sheet editors (shipping details + line items), shown before Comments */
-  children?: ReactNode;
   /** "Distributor" or "User": which side of the CQR filled the customer box */
   customerSource?: string;
 }
@@ -19,7 +17,7 @@ function Field({ label, children, wide }: { label: string; children: ReactNode; 
   );
 }
 
-export function DetailsForm({ doc, onChange, customerSource, children }: Props) {
+export function DetailsForm({ doc, onChange, customerSource }: Props) {
   const text = <S extends 'customer' | 'terms'>(section: S, key: keyof QuoteDoc[S], label: string, placeholder?: string) => (
     <Field label={label}>
       <input
@@ -109,8 +107,6 @@ export function DetailsForm({ doc, onChange, customerSource, children }: Props) 
         </Field>
       </div>
       </section>
-
-      {children}
 
       <section className="box">
       <h3>Terms of sale and other comments</h3>

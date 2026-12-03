@@ -348,8 +348,30 @@ export function App() {
               <h2>
                 <span className="n">2</span> Options to quote
               </h2>
-              <p className="hint">Tick the CQR option columns to quote. Each ticked option gets its own quote sheet.</p>
-              <OptionCards cqr={cqr} choices={choices} onChange={changeChoice} />
+              <p className="hint">
+                Tick the CQR option columns to quote. Each ticked option gets its own quote sheet, set up in its card.
+              </p>
+              <OptionCards
+                cqr={cqr}
+                choices={choices}
+                onChange={changeChoice}
+                sheetEditor={(option) => {
+                  const s = sheets.find((x) => x.option === option);
+                  return (
+                    s && (
+                      <LinesEditor
+                        lines={s.lines}
+                        onChange={(lines) => setSheetLines(s.option, lines)}
+                        onRebuild={() => rebuildSheet(s.option)}
+                        shipping={s.shipping}
+                        onShipping={(sh) => setSheetShipping(s.option, sh)}
+                        priceAdd={s.priceAdd}
+                        onPriceAdd={(p) => setSheetPriceAdd(s.option, p)}
+                      />
+                    )
+                  );
+                }}
+              />
             </div>
           )}
 
@@ -358,22 +380,8 @@ export function App() {
               <h2>
                 <span className="n">3</span> Quote details
               </h2>
-              <p className="hint">These details go on every sheet. Line items are per sheet.</p>
-              <DetailsForm doc={doc} onChange={changeDoc} customerSource={cqr.customerSource}>
-                {sheets.map((s) => (
-                  <LinesEditor
-                    key={s.option}
-                    title={optionLabel(s.option)}
-                    lines={s.lines}
-                    onChange={(lines) => setSheetLines(s.option, lines)}
-                    onRebuild={() => rebuildSheet(s.option)}
-                    shipping={s.shipping}
-                    onShipping={(sh) => setSheetShipping(s.option, sh)}
-                    priceAdd={s.priceAdd}
-                    onPriceAdd={(p) => setSheetPriceAdd(s.option, p)}
-                  />
-                ))}
-              </DetailsForm>
+              <p className="hint">These details go on every sheet. Shipping and line items are in each option’s card above.</p>
+              <DetailsForm doc={doc} onChange={changeDoc} customerSource={cqr.customerSource} />
             </div>
           )}
         </section>

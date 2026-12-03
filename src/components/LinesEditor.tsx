@@ -1,10 +1,8 @@
-// One quote sheet's own details: its shipping box and its line item rows.
+// One quote sheet's own details, shown in its option's card: shipping, price add-on, line item rows.
 import { LINE_ROWS, addToPrice, emptyLine, isChargeLine, usedLines, type PriceAdd, type QuoteLine, type Shipping } from '../engine/quote';
 import { money, parseNum } from '../format';
 
 interface Props {
-  /** e.g. "Option 4 · A350-04" */
-  title: string;
   lines: QuoteLine[];
   onChange: (lines: QuoteLine[]) => void;
   onRebuild: () => void;
@@ -24,7 +22,7 @@ const SHIPPING_FIELDS: [keyof Shipping, string][] = [
   ['freight', 'Freight charge'],
 ];
 
-export function LinesEditor({ title, lines, onChange, onRebuild, shipping, onShipping, priceAdd, onPriceAdd }: Props) {
+export function LinesEditor({ lines, onChange, onRebuild, shipping, onShipping, priceAdd, onPriceAdd }: Props) {
   const add: PriceAdd = priceAdd ?? { pct: null, flat: null };
   const adding = !!(add.pct || add.flat);
   const setLine = (i: number, patch: Partial<QuoteLine>) => onChange(lines.map((l, j) => (j === i ? { ...l, ...patch } : l)));
@@ -37,8 +35,7 @@ export function LinesEditor({ title, lines, onChange, onRebuild, shipping, onShi
   const used = usedLines(lines).length;
 
   return (
-      <section className="box sheet-box">
-      <h3 className="sheet-title">{title}</h3>
+    <div className="option-sheet">
       <div className="subhead">Shipping details</div>
       <div className="grid">
         {SHIPPING_FIELDS.map(([key, label]) => (
@@ -52,8 +49,8 @@ export function LinesEditor({ title, lines, onChange, onRebuild, shipping, onShi
         <div className="subhead">
           Line items <span className={used > LINE_ROWS ? 'over' : 'count'}>{used} of {LINE_ROWS} rows</span>
         </div>
-        <button type="button" className="link" onClick={onRebuild}>
-          Rebuild from options
+        <button type="button" className="link" onClick={onRebuild} title="Replace these rows with fresh ones from the pricing, part numbers and description above">
+          Rebuild from above
         </button>
       </div>
       <div className="price-add">
@@ -124,7 +121,7 @@ export function LinesEditor({ title, lines, onChange, onRebuild, shipping, onShi
       <button type="button" className="link" onClick={() => insertLine(lines.length)}>
         + Add row
       </button>
-      </section>
+    </div>
   );
 }
 

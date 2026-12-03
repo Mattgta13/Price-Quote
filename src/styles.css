@@ -330,8 +330,11 @@ textarea:focus {
   gap: 8px 10px;
 }
 
-.sheet-box .sheet-title {
-  color: var(--blue);
+/* A ticked option's own sheet details, in its card below the description */
+.option-sheet {
+  margin: 12px 0 2px 26px;
+  padding-top: 2px;
+  border-top: 1px solid var(--line);
 }
 .subhead {
   font-size: 12px;

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { hasPrices, type CqrData } from '../engine/cqr';
 import type { OptionChoice, Pricing } from '../engine/quote';
 import { money, qty } from '../format';
@@ -6,9 +7,11 @@ interface Props {
   cqr: CqrData;
   choices: OptionChoice[];
   onChange: (index: number, patch: Partial<OptionChoice>) => void;
+  /** The ticked option's own sheet details (shipping, price add-on, line items), shown in its card */
+  sheetEditor?: (index: number) => ReactNode;
 }
 
-export function OptionCards({ cqr, choices, onChange }: Props) {
+export function OptionCards({ cqr, choices, onChange, sheetEditor }: Props) {
   const priced = cqr.options.filter((o) => hasPrices(o));
   const hidden = cqr.options.length - priced.length;
   return (
@@ -92,6 +95,7 @@ export function OptionCards({ cqr, choices, onChange }: Props) {
                 </label>
               </div>
             )}
+            {c.include && sheetEditor?.(o.index)}
           </div>
         );
       })}
