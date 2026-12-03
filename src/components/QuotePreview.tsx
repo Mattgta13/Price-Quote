@@ -5,7 +5,7 @@ import logoUrl from '../assets/ade-logo.jpeg';
 import { isoToUs } from '../engine/cells';
 import { LINE_ROWS, lineTotal, usedLines, type QuoteDoc } from '../engine/quote';
 import { money, qty } from '../format';
-import { salesPhone } from '../engine/sales';
+import { footerPhone, salesPhone } from '../engine/sales';
 
 const PAGE_W = 816; // 8.5in at 96dpi
 
@@ -449,7 +449,7 @@ export function QuotePreview({ doc, widths, onWidths, head, onHead, highlights =
             </div>
 
             <div className="qp-foot">
-              ADE, Inc. · 1430 E. 130th Street · Chicago, IL 60633-2399 · Tel 1-773-646-3400 ·{' '}
+              ADE, Inc. · 1430 E. 130th Street · Chicago, IL 60633-2399 · Tel {footerPhone(doc.sales)} ·{' '}
               {doc.sales.email && `${doc.sales.email} · `}www.ade-usa.com
             </div>
           </div>

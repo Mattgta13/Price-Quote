@@ -56,6 +56,12 @@ export function salesPersonFor(submittedBy: string): SalesPerson {
   };
 }
 
+/** The footer's Tel: the sales person's direct number if they have one, else ADE's main line. */
+export function footerPhone(s: SalesPerson): string {
+  const n = s.phone?.trim() || MAIN_PHONE;
+  return /^(\+|1[-. ])/.test(n) ? n : `1-${n}`;
+}
+
 /** "773-587-6836" (a direct number), "773-646-3400 Ext. 245", or the main line */
 export function salesPhone(s: SalesPerson): string {
   if (s.phone?.trim()) return s.phone.trim();

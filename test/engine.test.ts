@@ -6,7 +6,7 @@ import { findCqrSheet, parseCqr, polyFilm, splitAddress, splitSuite } from '../s
 import { addToPrice, defaultDescLines, doubleStackFrom, buildLines, buildQuote, buildSheets, defaultChoice, orderTypeFor, sheetDoc, shippingFor, TOOLING_COMMENT, type OptionChoice, type QuoteLine } from '../src/engine/quote';
 import { fillTemplate } from '../src/engine/fill';
 import { splitAddr } from '../src/engine/cells';
-import { salesPersonFor, salesPhone } from '../src/engine/sales';
+import { footerPhone, salesPersonFor, salesPhone } from '../src/engine/sales';
 import { partNumberFor } from '../src/engine/partNumber';
 import { looksLikeCqrText, sheetFromPaste, splitTsv } from '../src/engine/pastedCells';
 
@@ -474,6 +474,8 @@ describe('sales person', () => {
     expect(salesPhone(salesPersonFor('Mike Jones'))).toBe('773-587-6836');
     expect(salesPhone(salesPersonFor('Matt LeRoy'))).toBe('773-646-3400 Ext. 245');
     expect(salesPhone(salesPersonFor('Pat Other'))).toBe('773-646-3400');
+    expect(footerPhone(salesPersonFor('Mike Jones'))).toBe('1-773-587-6836');
+    expect(footerPhone(salesPersonFor('Matt LeRoy'))).toBe('1-773-646-3400');
   });
 });
 
@@ -594,7 +596,7 @@ describe('template filler', () => {
     q.sales = salesPersonFor('Mike Jones');
     const sheet = (await readWorkbook(await fillTemplate(templateFile, q))).find((s) => s.name === 'Quote')!;
     expect(val(sheet, 'A49')).toBe('Should you have any questions concerning this quote, please contact Mike Jones 773-587-6836');
-    expect(val(sheet, 'A52')).toBe('Tel: 1-773-646-3400    Fax: 1-773-646-3919  Email: mjones@ade-usa.com  Website: www.ade-usa.com');
+    expect(val(sheet, 'A52')).toBe('Tel: 1-773-587-6836    Fax: 1-773-646-3919  Email: mjones@ade-usa.com  Website: www.ade-usa.com');
   });
 
   it('refuses quotes longer than the template', async () => {
