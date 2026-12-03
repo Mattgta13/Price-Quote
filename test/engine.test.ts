@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import JSZip from 'jszip';
 import { readWorkbook, type Sheet } from '../src/engine/xlsxRead';
 import { findCqrSheet, parseCqr, polyFilm, splitAddress, splitSuite } from '../src/engine/cqr';
-import { addToPrice, doubleStackFrom, buildLines, buildQuote, buildSheets, defaultChoice, orderTypeFor, sheetDoc, shippingFor, TOOLING_COMMENT, type OptionChoice, type QuoteLine } from '../src/engine/quote';
+import { addToPrice, defaultDescLines, doubleStackFrom, buildLines, buildQuote, buildSheets, defaultChoice, orderTypeFor, sheetDoc, shippingFor, TOOLING_COMMENT, type OptionChoice, type QuoteLine } from '../src/engine/quote';
 import { fillTemplate } from '../src/engine/fill';
 import { splitAddr } from '../src/engine/cells';
 import { salesPersonFor } from '../src/engine/sales';
@@ -311,6 +311,18 @@ describe('suite', () => {
 });
 
 describe('double stack', () => {
+  it('is left out of the default description (it shows under Shipping details)', () => {
+    const o = {
+      itemName: 'SlipNShip™', style: '', board: '275# B Kraft', film: '', dimensions: '', pieces: '650',
+      extra: [
+        { label: 'NOTES', value: '40" x 30" x 52"' },
+        { label: 'NOTES', value: 'Can Double Stack' },
+        { label: 'NOTES', value: 'Ships flat' },
+      ],
+    } as unknown as Parameters<typeof defaultDescLines>[0];
+    expect(defaultDescLines(o, true)).toEqual(['SlipNShip™ Insert', '275# B Kraft', '650/Pallet - Dims: 40" x 30" x 52"', 'Ships flat']);
+  });
+
   it.each([
     ['Can Double Stack', 'Yes'],
     ['Double stackable', 'Yes'],

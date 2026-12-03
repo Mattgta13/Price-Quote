@@ -153,6 +153,8 @@ export function defaultDescLines(o: CqrOption, palletized: boolean): string[] {
     }
   }
   for (const e of extras) {
+    // Stacking ("Can Double Stack") is shown under Shipping details, not in the description
+    if (doubleStackFrom(`${e.label} ${e.value}`)) continue;
     lines.push(/^NOTES?$/i.test(e.label) || !e.label ? e.value : `${titleCase(e.label)}: ${e.value}`);
   }
   return lines;
