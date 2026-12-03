@@ -73,7 +73,7 @@ export function DetailsForm({ doc, onChange, customerSource, children }: Props) 
       <h3>Terms</h3>
       <div className="grid">
         {text('terms', 'orderType', 'Type of order', 'Automatic: from each sheet’s pricing')}
-        {text('terms', 'blanketLength', 'Blanket length')}
+        {text('terms', 'blanketLength', 'Blanket length', 'Automatic: 6 Months on blanket sheets')}
         {text('terms', 'releaseQty', 'Release Quantity', 'Automatic: As Needed on blanket sheets')}
         {text('terms', 'overages', 'Overages/underages')}
         {text('terms', 'leadTime', 'Initial lead time')}

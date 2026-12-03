@@ -262,9 +262,13 @@ export function App() {
   const tooLong = (s: QuoteSheet) => usedLines(s.lines).length > LINE_ROWS;
   const anyTooLong = sheets.some(tooLong);
 
+  /** The quote as one sheet shows it: its lines, terms, and comments for its die choice */
+  const docFor = (sheet: QuoteSheet) =>
+    sheetDoc(doc, sheet, cqr?.orderType, choices.find((c) => c.index === sheet.option)?.pricing === 'amortized');
+
   const excelBytes = async (sheet: QuoteSheet) => {
     const template = await (await fetch(templateUrl)).arrayBuffer();
-    return fillTemplate(template, sheetDoc(doc, sheet, cqr?.orderType));
+    return fillTemplate(template, docFor(sheet));
   };
 
   const run = async (job: () => Promise<void>) => {
@@ -425,7 +429,7 @@ export function App() {
                     </button>
                   </div>
                   <QuotePreview
-                    doc={sheetDoc(doc, s, cqr?.orderType)}
+                    doc={docFor(s)}
                     widths={colWidths}
                     onWidths={setColWidths}
                     head={headLayout}

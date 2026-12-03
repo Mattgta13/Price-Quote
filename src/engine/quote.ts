@@ -294,6 +294,15 @@ export function buildSheets(cqr: CqrData, choices: OptionChoice[]): QuoteSheet[]
 }
 
 export const RELEASE_AS_NEEDED = 'As Needed';
+/** Blanket length on a blanket sheet when none is typed in (matches BLANKET_COMMENT) */
+export const BLANKET_LENGTH_DEFAULT = '6 Months';
+
+/** The comments without the tooling-ownership sentence (for a sheet with the die amortized). */
+export const withoutToolingComment = (comments: string) =>
+  comments
+    .split('\n')
+    .filter((line) => line.trim() !== TOOLING_COMMENT)
+    .join('\n');
 
 const isBlanket = (terms: string) => /BLANKET|BLKT/i.test(terms);
 const isSpot = (terms: string) => /SPOT/i.test(terms);
@@ -322,12 +331,23 @@ export function sheetDoc(
   doc: QuoteDoc,
   sheet: Pick<QuoteSheet, 'lines' | 'shipping' | 'priceAdd'>,
   cqrOrderType = '',
+  /** The sheet's option has the die amortized: no tooling-ownership comment */
+  dieAmortized = false,
 ): QuoteDoc {
   const orderType = doc.terms.orderType.trim() || orderTypeFor(sheet.lines) || cqrOrderType;
-  // A sheet with a blanket price releases "As Needed" unless a release quantity is typed in
-  const releaseQty = doc.terms.releaseQty.trim() || (isBlanket(orderType) ? RELEASE_AS_NEEDED : '');
+  const blanket = isBlanket(orderType);
+  // A sheet with a blanket price releases "As Needed" over 6 months unless typed in otherwise
+  const releaseQty = doc.terms.releaseQty.trim() || (blanket ? RELEASE_AS_NEEDED : '');
+  const blanketLength = doc.terms.blanketLength.trim() || (blanket ? BLANKET_LENGTH_DEFAULT : '');
   const lines = applyPriceAdd(sheet.lines, sheet.priceAdd);
-  return { ...doc, lines, shipping: sheet.shipping, terms: { ...doc.terms, orderType, releaseQty } };
+  const comments = dieAmortized ? withoutToolingComment(doc.comments) : doc.comments;
+  return {
+    ...doc,
+    lines,
+    comments,
+    shipping: sheet.shipping,
+    terms: { ...doc.terms, orderType, releaseQty, blanketLength },
+  };
 }
 
 export function defaultComments(cqr: CqrData): string {
@@ -339,7 +359,6 @@ export function defaultComments(cqr: CqrData): string {
 /** customerId: one typed in earlier for this company, if any; otherwise the CQR's customer name. */
 export function buildQuote(cqr: CqrData, choices: OptionChoice[], customerId = ''): QuoteDoc {
   const date = cqr.quoteDate || todayIso();
-  const blanket = hasBlanket(cqr);
   return {
     date,
     expiration: addDays(date, EXPIRATION_DAYS),
@@ -357,7 +376,7 @@ export function buildQuote(cqr: CqrData, choices: OptionChoice[], customerId = '
     terms: {
       // Empty = worked out per sheet from its pricing (see sheetDoc)
       orderType: '',
-      blanketLength: blanket ? cqr.blanketPer : '',
+      blanketLength: '',
       releaseQty: '',
       overages: cqr.overages,
       leadTime: cqr.leadTime,

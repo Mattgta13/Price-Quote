@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import JSZip from 'jszip';
 import { readWorkbook, type Sheet } from '../src/engine/xlsxRead';
 import { findCqrSheet, parseCqr, polyFilm, splitAddress, splitSuite } from '../src/engine/cqr';
-import { addToPrice, doubleStackFrom, buildLines, buildQuote, buildSheets, defaultChoice, orderTypeFor, sheetDoc, shippingFor, type OptionChoice, type QuoteLine } from '../src/engine/quote';
+import { addToPrice, doubleStackFrom, buildLines, buildQuote, buildSheets, defaultChoice, orderTypeFor, sheetDoc, shippingFor, TOOLING_COMMENT, type OptionChoice, type QuoteLine } from '../src/engine/quote';
 import { fillTemplate } from '../src/engine/fill';
 import { splitAddr } from '../src/engine/cells';
 import { salesPersonFor } from '../src/engine/sales';
@@ -363,6 +363,30 @@ describe('type of order', () => {
     expect(sheetDoc(q, blanket).terms.releaseQty).toBe('As Needed');
     expect(sheetDoc({ ...q, terms: { ...q.terms, releaseQty: '2,000/mo' } }, blanket).terms.releaseQty).toBe('2,000/mo');
     expect(sheetDoc({ ...q, terms: { ...q.terms, orderType: 'Spot/Blanket' } }, sheet).terms.releaseQty).toBe('As Needed');
+  });
+
+  it('sets Blanket length to 6 Months when the sheet has a blanket price, unless typed in', async () => {
+    const cqr = await loadCqr();
+    const q = buildQuote(cqr, choose(cqr, [{ index: 4 }]));
+    const [sheet] = buildSheets(cqr, choose(cqr, [{ index: 4 }]));
+    expect(q.terms.blanketLength).toBe('');
+    expect(sheetDoc(q, sheet).terms.blanketLength).toBe('');
+    const blanket = { ...sheet, lines: sheet.lines.map((l) => (l.price !== null && l.terms === 'Spot' ? { ...l, terms: 'Blanket' } : l)) };
+    expect(sheetDoc(q, blanket).terms.blanketLength).toBe('6 Months');
+    expect(sheetDoc({ ...q, terms: { ...q.terms, blanketLength: '12 Months' } }, blanket).terms.blanketLength).toBe('12 Months');
+  });
+
+  it('leaves the tooling comment off a sheet with the die amortized', async () => {
+    const cqr = await loadCqr();
+    const q = buildQuote(cqr, choose(cqr, [{ index: 4 }]));
+    const [sheet] = buildSheets(cqr, choose(cqr, [{ index: 4 }]));
+    const other = q.comments.split('\n').filter((l) => l !== TOOLING_COMMENT);
+    expect(q.comments).toContain(TOOLING_COMMENT);
+    expect(sheetDoc(q, sheet).comments).toBe(q.comments);
+    expect(sheetDoc(q, sheet, '', true).comments).toBe(other.join('\n'));
+    // Other comments, typed or default, stay
+    const typed = { ...q, comments: `${TOOLING_COMMENT}\nNet 30 on approval` };
+    expect(sheetDoc(typed, sheet, '', true).comments).toBe('Net 30 on approval');
   });
 });
 
