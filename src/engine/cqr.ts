@@ -358,6 +358,16 @@ export function polyFilm(raw: string): string {
   return `${m[1]} ${unit} Poly`;
 }
 
+/**
+ * The option as the CQR names it: its inventory # cell (a part number, or a placeholder like
+ * "A350-03"), else the CQR number and option, e.g. "A350-03".
+ */
+export function cqrOptionRef(cqrNumber: string, o: Pick<CqrOption, 'index' | 'inventoryNo'>): string {
+  if (o.inventoryNo.trim()) return o.inventoryNo.trim();
+  const cqr = cqrNumber.trim();
+  return cqr ? `${cqr}-${String(o.index).padStart(2, '0')}` : '';
+}
+
 export function hasPrices(o: CqrOption, kind?: 'amortized' | 'notAmortized'): boolean {
   const lists = kind ? [o[kind]] : [o.amortized, o.notAmortized];
   return lists.some((l) => l.some((p) => p !== null));

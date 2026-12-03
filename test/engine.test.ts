@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import JSZip from 'jszip';
 import { readWorkbook, type Sheet } from '../src/engine/xlsxRead';
-import { findCqrSheet, parseCqr, polyFilm, splitAddress, splitSuite } from '../src/engine/cqr';
+import { cqrOptionRef, findCqrSheet, parseCqr, polyFilm, splitAddress, splitSuite } from '../src/engine/cqr';
 import { addToPrice, defaultDescLines, doubleStackFrom, buildLines, buildQuote, buildSheets, defaultChoice, orderTypeFor, sheetDoc, shippingFor, TOOLING_COMMENT, type OptionChoice, type QuoteLine } from '../src/engine/quote';
 import { fillTemplate } from '../src/engine/fill';
 import { splitAddr } from '../src/engine/cells';
@@ -164,6 +164,15 @@ describe('CQR reader', () => {
     ['250 Center St Center Point AL 35215', '250 Center St', 'Center Point, AL 35215'],
   ])('splits "%s"', (input, street, city) => {
     expect(splitAddress(input)).toEqual([street, city]);
+  });
+});
+
+describe('option reference', () => {
+  it("shows the CQR's own number for the option, or builds CQR-option", () => {
+    expect(cqrOptionRef('A350', { index: 3, inventoryNo: 'A350-03' })).toBe('A350-03');
+    expect(cqrOptionRef('A350', { index: 3, inventoryNo: '116-SS-A35003' })).toBe('116-SS-A35003');
+    expect(cqrOptionRef('A350', { index: 3, inventoryNo: '' })).toBe('A350-03');
+    expect(cqrOptionRef('', { index: 3, inventoryNo: '' })).toBe('');
   });
 });
 

@@ -204,8 +204,26 @@ select {
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
+.option-num,
+.option-ref {
+  white-space: nowrap;
+  flex: none;
+}
+.option-ref {
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  background: var(--sel);
+  border-radius: 4px;
+  padding: 0 6px;
+}
 .option-name {
   font-weight: 600;
+  min-width: 0;
+}
+/* Narrow form: the product name drops under "Option N  A350-03" rather than running off the card */
+.option-head {
+  flex-wrap: wrap;
+  row-gap: 2px;
 }
 .tag {
   margin-left: auto;

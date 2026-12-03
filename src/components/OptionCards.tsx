@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { hasPrices, type CqrData } from '../engine/cqr';
+import { cqrOptionRef, hasPrices, type CqrData } from '../engine/cqr';
 import type { OptionChoice, Pricing } from '../engine/quote';
 import { money, qty } from '../format';
 
@@ -36,6 +36,7 @@ export function OptionCards({ cqr, choices, onChange, sheetEditor }: Props) {
             <label className="option-head">
               <input type="checkbox" checked={c.include} onChange={(e) => onChange(o.index, { include: e.target.checked })} />
               <span className="option-num">Option {o.index}</span>
+              {cqrOptionRef(cqr.cqrNumber, o) && <span className="option-ref">{cqrOptionRef(cqr.cqrNumber, o)}</span>}
               <span className="option-name">{o.itemName || 'Unnamed item'}</span>
             </label>
             <div className="option-sub">
